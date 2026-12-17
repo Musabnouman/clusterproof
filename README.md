@@ -32,7 +32,7 @@ It then prints a report card with a fix for every failure, and runs the test aga
 
 | Milestone | Done when | Status |
 |---|---|---|
-| Lab | a local three-node kind cluster, and ground-truth checks for each control written down | in progress |
+| Lab | a local three-node kind cluster, and ground-truth checks for each control written down | in progress: [lab](docs/lab.md) built; Pod Security, RBAC, NetworkPolicy and Falco checked ([results](research/01-lab-ground-truth/README.md)); Kyverno and alert delivery next |
 | v0.1 `check` | report card for admission and runtime detection on a real cluster | planned |
 | v0.2 | alert delivery and timing, every node, network and access checks | planned |
 | v0.3 `watch` | runs inside the cluster on a schedule; metrics, and an alert when a control breaks | planned |

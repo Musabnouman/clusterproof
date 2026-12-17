@@ -1,0 +1,35 @@
+# ClusterProof lab: a throwaway three-node Kubernetes cluster on this machine.
+#
+# Create (PowerShell, from the repo folder):
+#   kind create cluster --config lab/kind-config.yaml --kubeconfig "$HOME\.kube\clusterproof-lab.yaml"
+# Delete:
+#   kind delete cluster --name clusterproof-lab --kubeconfig "$HOME\.kube\clusterproof-lab.yaml"
+#
+# The separate kubeconfig file keeps your normal kubectl context untouched.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: clusterproof-lab
+networking:
+  # Only this machine can reach the Kubernetes API (kind's default, written out on purpose).
+  apiServerAddress: "127.0.0.1"
+nodes:
+  # Runs the Kubernetes API server, scheduler, controllers and etcd.
+  - role: control-plane
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+  # An ordinary worker, where normal applications run.
+  - role: worker
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+  # A dedicated worker, like a GPU pool in a real company. The taint keeps
+  # ordinary pods away: only pods that tolerate dedicated=gpu may run here.
+  - role: worker
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    labels:
+      pool: gpu
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          taints:
+            - key: dedicated
+              value: gpu
+              effect: NoSchedule

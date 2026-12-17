@@ -1,0 +1,26 @@
+# Falco settings for the ClusterProof lab.
+# Chart falcosecurity/falco 9.2.2 (Falco 0.45.2). Install or update (PowerShell, from the repo folder):
+#   helm upgrade --install falco falcosecurity/falco --version 9.2.2 -n falco --create-namespace `
+#     -f lab/falco-values.yaml --kubeconfig "$HOME\.kube\clusterproof-lab.yaml" --wait
+#
+# Everything not set here stays at the chart default on purpose, so the lab looks like a
+# normal installation. That includes the default tolerations: Falco does NOT run on the
+# dedicated (tainted) node. That gap is a test case for ClusterProof, not a mistake.
+
+# Write each alert line at once (no output buffering), so a test sees it immediately.
+tty: true
+
+falco:
+  # One JSON object per alert, so a program can read the fields.
+  json_output: true
+
+falcoctl:
+  artifact:
+    # By default falcoctl downloads the newest rules when Falco starts, and again every
+    # week. The lab uses the rules shipped inside the Falco image instead, so results do
+    # not change from week to week. (On this network the download also hung for minutes
+    # while verifying signatures.)
+    install:
+      enabled: false
+    follow:
+      enabled: false

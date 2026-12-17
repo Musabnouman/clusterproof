@@ -1,0 +1,17 @@
+# Text files use LF line endings, in the repository and on disk, so shell
+# scripts and YAML behave the same on Windows, inside containers and in CI.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never convert.
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.gz binary
+*.zip binary
+*.tar binary

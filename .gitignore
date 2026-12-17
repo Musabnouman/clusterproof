@@ -1,0 +1,38 @@
+# Local working notes, kept out of the repository
+/CLAUDE.md
+/docs/HANDOFF.md
+
+# Secrets and credentials: never commit these.
+# A kubeconfig holds the keys to a cluster, even a throwaway lab cluster.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig
+*.kubeconfig
+
+# Output of local runs (reports, evidence); rebuilt by running the tool
+/out/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node (for the web dashboard, later)
+node_modules/
+
+# Editors and operating systems
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

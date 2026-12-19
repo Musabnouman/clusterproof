@@ -1,0 +1,54 @@
+# ClusterProof's package definition.
+# Dependencies here are minimum versions, because people will install ClusterProof next to
+# their own tools. The exact versions we develop and test with, each with its hash, live in
+# requirements-dev.txt, generated from this file:
+#   uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 --extra dev -o requirements-dev.txt
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "clusterproof"
+version = "0.1.0.dev0"
+description = "Prove that your Kubernetes security controls actually work, not just that they are installed."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "typer>=0.16",     # the command line: commands, options, --help
+    "pydantic>=2.11",  # the result format: validation and a JSON Schema for other tools
+    "rich>=14",        # the report card: colour and layout in the terminal
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.4",
+    "ruff>=0.12",
+    "hatchling>=1.27",  # so an editable install needs nothing outside the hashed lock
+]
+
+[project.scripts]
+clusterproof = "clusterproof.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/clusterproof"]
+
+[tool.hatch.build]
+dev-mode-dirs = ["src"]  # an editable install just puts src/ on Python's path; no extra helper needed
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["error"]  # a warning today is a breaking change tomorrow: fail the tests on it
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# research/ holds frozen evidence: the exact scripts that produced the documented lab results.
+extend-exclude = ["research"]
+
+[tool.ruff.lint]
+# E/F: real errors · I: import order · B: likely bugs · UP: modern syntax · S: security smells
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # pytest checks results with assert, which is fine in tests

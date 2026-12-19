@@ -1,0 +1,83 @@
+{
+  "schema_version": "1",
+  "tool_version": "0.1.0.dev0",
+  "started_at": "2026-12-19T10:00:00Z",
+  "finished_at": "2026-12-19T10:01:12Z",
+  "target": {"cluster": "kind-clusterproof-lab", "kubernetes_version": "v1.36.4", "nodes": 3},
+  "results": [
+    {
+      "check_id": "admission/privileged-pod",
+      "title": "Privileged containers are refused",
+      "control": "admission",
+      "scope": "namespace/shop",
+      "verdict": "proven",
+      "reason": "A privileged pod sent as a dry run was refused; its twin without 'privileged' was allowed.",
+      "decided_by": "PodSecurity \"baseline:latest\" (namespace label)",
+      "positive_control": {"description": "The same pod without 'privileged' is allowed", "passed": true},
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "403 Forbidden",
+          "detail": "pods \"cp-canary\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"c\" must not set securityContext.privileged=true)"
+        }
+      ],
+      "latency_ms": 8
+    },
+    {
+      "check_id": "admission/privileged-pod",
+      "title": "Privileged containers are refused",
+      "control": "admission",
+      "scope": "namespace/payments",
+      "verdict": "failed",
+      "reason": "The privileged pod was allowed: Pod Security only warned (warn mode).",
+      "positive_control": {"description": "The same pod without 'privileged' is allowed", "passed": true},
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "allowed (dry run) with a warning",
+          "detail": "Warning: would violate PodSecurity \"baseline:latest\": privileged (container \"c\" must not set securityContext.privileged=true)"
+        }
+      ],
+      "fix": {
+        "summary": "Enforce the baseline level in this namespace",
+        "snippet": "kubectl label namespace payments pod-security.kubernetes.io/enforce=baseline"
+      }
+    },
+    {
+      "check_id": "detection/sensitive-file-read",
+      "title": "Reading /etc/shadow in a container raises an alert",
+      "control": "runtime-detection",
+      "scope": "node/worker",
+      "verdict": "proven",
+      "reason": "The Falco on this node reported the tagged canary.",
+      "decided_by": "Falco rule \"Read sensitive file untrusted\"",
+      "latency_ms": 412
+    },
+    {
+      "check_id": "detection/sensitive-file-read",
+      "title": "Reading /etc/shadow in a container raises an alert",
+      "control": "runtime-detection",
+      "scope": "node/gpu-1",
+      "verdict": "failed",
+      "reason": "No Falco pod runs on this node: its taint dedicated=gpu:NoSchedule is not tolerated.",
+      "fix": {"summary": "Let Falco tolerate every taint", "snippet": "tolerations:\n  - operator: Exists"}
+    },
+    {
+      "check_id": "network/default-deny",
+      "title": "Traffic into namespace payroll is blocked",
+      "control": "network",
+      "scope": "namespace/payroll",
+      "verdict": "inconclusive",
+      "reason": "The connection already failed before any policy, so a block would prove nothing.",
+      "positive_control": {"description": "The connection works without the policy", "passed": false}
+    },
+    {
+      "check_id": "access/secret-read",
+      "title": "Workloads cannot read Secrets in other namespaces",
+      "control": "access",
+      "scope": "serviceaccount/shop/default",
+      "verdict": "skipped",
+      "reason": "Not requested in this run."
+    }
+  ]
+}

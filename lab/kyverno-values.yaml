@@ -1,0 +1,20 @@
+# Kyverno settings for the ClusterProof lab.
+# Chart kyverno/kyverno 3.10.0 (Kyverno v1.20.0). Install or update (PowerShell, from the repo folder):
+#   helm repo add kyverno https://kyverno.github.io/kyverno/
+#   helm upgrade --install kyverno kyverno/kyverno --version 3.10.0 -n kyverno --create-namespace `
+#     -f lab/kyverno-values.yaml --kubeconfig "$HOME\.kube\clusterproof-lab.yaml" --wait
+#
+# How policies behave (what ClusterProof tests) is left at the chart defaults on purpose.
+
+global:
+  image:
+    # Pull Kyverno's images from its GitHub registry instead of reg.kyverno.io, which this
+    # network could not reach. Same images: the admission controller's digest is identical
+    # on both registries (sha256:9de49c54...).
+    registry: ghcr.io
+
+# Run only the parts the lab needs, to save memory on a 16 GB laptop.
+backgroundController:
+  enabled: false # applies generate and mutate-existing policies; the lab tests validation only
+cleanupController:
+  enabled: false # deletes resources on a schedule; not used here

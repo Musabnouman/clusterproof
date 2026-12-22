@@ -58,6 +58,8 @@ RUNTIME-DETECTION
 
 `--canaries` is different, because a detector can only be tested by giving it something to detect. It creates a temporary namespace and one small pod per node, which runs for a few seconds without root or any cluster permission, then deletes everything, even if the check fails. Each pod does two harmless things that Falco's default rules report (a netcat remote-shell signature aimed at itself, and a search for SSH keys in a folder that does not exist), so **real alerts reach whoever receives yours**, tagged `clusterproof-`. Tell them first.
 
+Every request it makes, and how that could be abused, is listed in [docs/threat-model.md](docs/threat-model.md). The JSON report describes your weak spots, so treat it as confidential.
+
 ## What it will do
 
 ClusterProof runs harmless versions of attacks against each control and checks how the control reacts.

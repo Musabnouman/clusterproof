@@ -77,6 +77,13 @@ kubectl --kubeconfig $kcfg -n kyverno get pods
 
 Expect the admission controller and the reports controller, both Running.
 
+**5. Run ClusterProof's lab tests** (optional, about 5 minutes; they reconfigure Falco and remove it at the end). They compare the checks with known answers, including a frozen and a crashing Falco. The Kyverno cases run only if step 4 was done.
+
+```powershell
+$env:CLUSTERPROOF_LAB = "1"
+.\.venv\Scripts\python -m pytest tests/integration
+```
+
 **Delete everything:**
 
 ```powershell

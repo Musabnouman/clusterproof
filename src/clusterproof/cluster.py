@@ -1,9 +1,12 @@
 """Talking to a Kubernetes cluster.
 
-Pods are only ever sent as dry runs: the API server puts them through every admission control and
-answers as usual, but stores nothing. Requests go through the official client's low-level interface,
-which handles every kubeconfig login method (including cloud plugins). Its typed API module takes
-several seconds to load, and the few requests here do not need it.
+By default pods are only sent as dry runs: the API server puts them through every admission control
+and answers as usual, but stores nothing. Only the detection check creates real pods, in a temporary
+namespace of its own, and only when asked to.
+
+Requests go through the official client's low-level interface, which handles every kubeconfig login
+method (including cloud plugins). Its typed API module takes several seconds to load, and the few
+requests here do not need it.
 """
 
 import json
@@ -24,12 +27,18 @@ class ClusterError(Exception):
 
 @dataclass(frozen=True)
 class Reply:
-    """The API server's answer to one dry-run request."""
+    """The API server's answer to a request to create something."""
 
     allowed: bool
     status: int  # the HTTP status; not enough on its own (see checks/admission.py)
     message: str = ""  # why it was refused
     warnings: tuple[str, ...] = ()  # sent along with an allowed request
+
+
+@dataclass(frozen=True)
+class Node:
+    name: str
+    taints: tuple[str, ...]  # "reserved" signs, such as dedicated=gpu:NoSchedule
 
 
 def parse_warnings(header: str | None) -> tuple[str, ...]:
@@ -58,6 +67,23 @@ class Cluster:
         except config.ConfigException as error:
             raise ClusterError(f"the kubeconfig could not be used: {error}") from error
 
+    def _send(
+        self,
+        method: str,
+        path: str,
+        query: tuple[tuple[str, str], ...] = (),
+        body: dict | None = None,
+    ) -> tuple[int, str | None, bytes]:
+        """Send one request. Returns (HTTP status, Warning header, raw answer)."""
+        request = self._api.param_serialize(
+            method, path, query_params=list(query), body=body, auth_settings=["BearerToken"]
+        )
+        try:
+            response = self._api.call_api(*request, _request_timeout=TIMEOUT)
+            return response.status, response.headers.get("Warning"), response.read() or b""
+        except HTTPError as error:
+            raise ClusterError(f"the API server did not answer ({type(error).__name__})") from error
+
     def _request(
         self,
         method: str,
@@ -65,18 +91,19 @@ class Cluster:
         query: tuple[tuple[str, str], ...] = (),
         body: dict | None = None,
     ) -> tuple[int, str | None, dict]:
-        """Send one request. Returns (HTTP status, Warning header, JSON answer)."""
-        request = self._api.param_serialize(
-            method, path, query_params=list(query), body=body, auth_settings=["BearerToken"]
-        )
+        """Like _send, for the usual case of a JSON answer."""
+        status, warning, raw = self._send(method, path, query, body)
         try:
-            response = self._api.call_api(*request, _request_timeout=TIMEOUT)
-            answer = json.loads(response.read() or b"{}")
-        except HTTPError as error:
-            raise ClusterError(f"the API server did not answer ({type(error).__name__})") from error
+            return status, warning, json.loads(raw or b"{}")
         except ValueError as error:
             raise ClusterError("the API server's answer was not JSON") from error
-        return response.status, response.headers.get("Warning"), answer
+
+    def _create(self, path: str, manifest: dict, dry_run: bool) -> Reply:
+        query = (("dryRun", "All"),) if dry_run else ()
+        status, warning, answer = self._request("POST", path, query, manifest)
+        if 200 <= status < 300:
+            return Reply(allowed=True, status=status, warnings=parse_warnings(warning))
+        return Reply(allowed=False, status=status, message=answer.get("message", f"HTTP {status}"))
 
     def version(self) -> str:
         status, _, answer = self._request("GET", "/version")
@@ -104,8 +131,51 @@ class Cluster:
 
     def dry_run_pod(self, namespace: str, manifest: dict) -> Reply:
         """Ask the API server to create this pod without storing it."""
-        path = f"/api/v1/namespaces/{namespace}/pods"
-        status, warning, answer = self._request("POST", path, (("dryRun", "All"),), manifest)
-        if 200 <= status < 300:
-            return Reply(allowed=True, status=status, warnings=parse_warnings(warning))
-        return Reply(allowed=False, status=status, message=answer.get("message", f"HTTP {status}"))
+        return self._create(f"/api/v1/namespaces/{namespace}/pods", manifest, dry_run=True)
+
+    # The calls below are used only by the detection check, which runs real pods.
+
+    def nodes(self) -> list[Node]:
+        status, _, answer = self._request("GET", "/api/v1/nodes")
+        if status != 200:
+            raise ClusterError("this account may not list nodes, which the detection check needs")
+        return [
+            Node(
+                name=item["metadata"]["name"],
+                taints=tuple(
+                    f"{t['key']}{'=' + t['value'] if t.get('value') else ''}:{t['effect']}"
+                    for t in item["spec"].get("taints") or []
+                ),
+            )
+            for item in answer["items"]
+        ]
+
+    def pods(self, selector: str = "", namespace: str | None = None) -> list[dict]:
+        """Pods matching a label selector, in one namespace or everywhere."""
+        path = f"/api/v1/namespaces/{namespace}/pods" if namespace else "/api/v1/pods"
+        status, _, answer = self._request("GET", path, (("labelSelector", selector),))
+        if status != 200:
+            raise ClusterError(f"this account may not list pods ({answer.get('message', status)})")
+        return answer["items"]
+
+    def create_namespace(self, name: str, labels: dict[str, str]) -> Reply:
+        body = {
+            "apiVersion": "v1",
+            "kind": "Namespace",
+            "metadata": {"name": name, "labels": labels},
+        }
+        return self._create("/api/v1/namespaces", body, dry_run=False)
+
+    def delete_namespace(self, name: str) -> None:
+        self._request("DELETE", f"/api/v1/namespaces/{name}")
+
+    def create_pod(self, namespace: str, manifest: dict) -> Reply:
+        """Really create this pod."""
+        return self._create(f"/api/v1/namespaces/{namespace}/pods", manifest, dry_run=False)
+
+    def pod_log(self, namespace: str, pod: str, container: str, since: int) -> str | None:
+        """The container's log of the last `since` seconds, or None if it may not be read."""
+        path = f"/api/v1/namespaces/{namespace}/pods/{pod}/log"
+        query = (("container", container), ("sinceSeconds", str(since)))
+        status, _, raw = self._send("GET", path, query)
+        return raw.decode("utf-8", errors="replace") if status == 200 else None

@@ -8,6 +8,7 @@ from rich.console import Console
 from typer.testing import CliRunner
 
 from clusterproof import __version__
+from clusterproof.checks import detection
 from clusterproof.cli import app
 from clusterproof.cluster import Cluster, ClusterError, Reply
 from clusterproof.model import Report, Verdict
@@ -112,3 +113,12 @@ def test_check_explains_why_it_cannot_run(monkeypatch) -> None:
     result = runner.invoke(app, ["check", "--context", "x"])
     assert result.exit_code == 2
     assert "there is no context 'x'" in result.output
+
+
+def test_real_pods_run_only_when_asked_for(fake_cluster, monkeypatch) -> None:
+    images = []
+    monkeypatch.setattr(detection, "check", lambda cluster, image: images.append(image) or [])
+    assert "add --canaries" in runner.invoke(app, ["check"]).output
+    assert images == []
+    runner.invoke(app, ["check", "--canaries"])
+    assert images == [detection.IMAGE]

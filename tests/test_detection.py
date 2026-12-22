@@ -1,0 +1,214 @@
+"""The detection check: its verdicts, its canary pods, and that it always cleans up."""
+
+import json
+import re
+
+import pytest
+
+from clusterproof.checks import detection
+from clusterproof.checks.detection import ATTACKS, Observation, canary, interpret
+from clusterproof.cluster import Node, Reply
+from clusterproof.model import Verdict
+
+# A real alert line from Falco 0.45.2 with its default text output, recorded in the lab.
+ALERT = (
+    "10:53:59.126653295: Warning Netcat runs inside container that allows remote code execution | "
+    "evt_type=execve user=<NA> user_uid=65532 process=nc proc_exepath=/bin/busybox parent=sh "
+    "command=nc -w 1 127.0.0.1 9 -e /bin/true {tag} terminal=0 container_id=ad6eb5ea88"
+)
+
+
+def seen(**changes) -> Observation:
+    """A healthy node where Falco reported both attacks, with some facts changed."""
+    healthy = {
+        "node": "worker",
+        "falco_pod": "falco-abc",
+        "falco_elsewhere": 2,
+        "alerts": {name: ALERT.format(tag=name) for name in ATTACKS},
+        "others_reported": True,
+    }
+    return Observation(**{**healthy, **changes})
+
+
+@pytest.mark.parametrize(
+    ("changes", "verdict", "words"),
+    [
+        ({}, Verdict.PROVEN, "reported 2 of 2"),
+        ({"alerts": {"keys": "line"}}, Verdict.PROVEN, "missed: netcat"),
+        ({"falco_pod": None, "taints": ("dedicated=gpu:NoSchedule",)}, Verdict.FAILED, "gpu"),
+        ({"falco_down": "CrashLoopBackOff, restarted 2 times"}, Verdict.FAILED, "CrashLoopBackOff"),
+        ({"alerts": {}}, Verdict.FAILED, "reported none"),
+        ({"alerts": {}, "others_reported": False}, Verdict.INCONCLUSIVE, "stdout_output"),
+        ({"quiet_alert": "line"}, Verdict.INCONCLUSIVE, "ordinary action"),
+        ({"log_readable": False}, Verdict.INCONCLUSIVE, "may not read"),
+        ({"problem": "ErrImagePull (no such image)"}, Verdict.INCONCLUSIVE, "ErrImagePull"),
+    ],
+)
+def test_verdict_for_what_was_seen(changes: dict, verdict: Verdict, words: str) -> None:
+    result = interpret(seen(**changes))
+    assert result.verdict is verdict
+    assert words in result.reason
+    assert (result.fix is not None) == (verdict is Verdict.FAILED)
+
+
+def test_a_canary_needs_no_root_and_reaches_reserved_nodes() -> None:
+    pod = canary("run-1", "gpu-1", "busybox")
+    spec, container = pod["spec"], pod["spec"]["containers"][0]
+    assert spec["securityContext"]["runAsNonRoot"] is True
+    assert container["securityContext"]["allowPrivilegeEscalation"] is False
+    assert spec["automountServiceAccountToken"] is False
+    assert spec["tolerations"] == [{"operator": "Exists"}]
+    assert "gpu-1" in json.dumps(spec["affinity"])
+    assert spec["activeDeadlineSeconds"] <= detection.RUN_LIMIT
+
+
+def test_every_test_action_carries_its_own_tag() -> None:
+    script = canary("run-1", "n", "busybox")["spec"]["containers"][0]["command"][-1]
+    assert set(re.findall(r"run-1-(\w+)", script)) == {*ATTACKS, "quiet"}
+
+
+def falco_pod(node: str, **changes) -> dict:
+    pod = {
+        "metadata": {"name": f"falco-{node}", "namespace": "falco"},
+        "spec": {"nodeName": node},
+        "status": {
+            "phase": "Running",
+            "containerStatuses": [{"name": "falco", "restartCount": 0, "state": {"running": {}}}],
+        },
+    }
+    for part, values in changes.items():
+        pod[part].update(values)
+    return pod
+
+
+def test_pods_on_their_way_out_do_not_count_as_falco() -> None:
+    pods = [
+        falco_pod("a"),
+        falco_pod("b", metadata={"deletionTimestamp": "2026-12-22T10:00:00Z"}),
+        falco_pod("c", status={"phase": "Failed", "reason": "Evicted"}),
+    ]
+    assert set(detection._live_by_node(pods)) == {"a"}
+
+
+def test_a_crashing_falco_is_described_in_kubernetes_words() -> None:
+    waiting = {"waiting": {"reason": "CrashLoopBackOff"}}
+    status = {"containerStatuses": [{"name": "falco", "restartCount": 2, "state": waiting}]}
+    assert detection._down(falco_pod("a", status=status)) == "CrashLoopBackOff, restarted 2 times"
+    assert detection._down(falco_pod("a")) is None
+
+
+class FakeCluster:
+    """Two nodes; Falco runs on the first and reports what runs there."""
+
+    def __init__(self, crash: bool = False) -> None:
+        self.crash, self.created, self.deleted = crash, [], []
+
+    def nodes(self) -> list[Node]:
+        return [Node("one", ()), Node("two", ("dedicated=gpu:NoSchedule",))]
+
+    def pods(self, selector: str = "", namespace: str | None = None) -> list[dict]:
+        if selector:
+            return [falco_pod("one")]
+        names = [m["metadata"]["name"] for m in self.created]
+        return [{"metadata": {"name": n}, "status": {"phase": "Succeeded"}} for n in names]
+
+    def create_namespace(self, name: str, labels: dict) -> Reply:
+        assert labels["pod-security.kubernetes.io/enforce"] == "restricted"
+        return Reply(allowed=True, status=201)
+
+    def create_pod(self, namespace: str, manifest: dict) -> Reply:
+        self.created.append(manifest)
+        return Reply(allowed=True, status=201)
+
+    def pod_log(self, namespace: str, pod: str, container: str, since: int) -> str:
+        if self.crash:
+            raise RuntimeError("the connection broke")
+        script = self.created[0]["spec"]["containers"][0]["command"][-1]
+        attacks = [c for c in script.split("; ") if not c.startswith(("cat", "sleep", "exit"))]
+        return "\n".join(ALERT.format(tag=command.split("/")[-1]) for command in attacks)
+
+    def delete_namespace(self, name: str) -> None:
+        self.deleted.append(name)
+
+
+class Clock:
+    """Stands in for the time module: sleeping moves it forward at once."""
+
+    now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture(autouse=True)
+def fast_clock(monkeypatch) -> None:
+    monkeypatch.setattr(detection, "time", Clock())
+
+
+def test_check_judges_each_node_and_removes_its_namespace() -> None:
+    cluster = FakeCluster()
+    results = {r.scope: r for r in detection.check(cluster)}
+    assert results["node/one"].verdict is Verdict.PROVEN
+    assert results["node/two"].verdict is Verdict.FAILED
+    assert len(cluster.deleted) == 1
+
+
+def test_the_namespace_is_removed_even_when_the_check_breaks() -> None:
+    cluster = FakeCluster(crash=True)
+    with pytest.raises(RuntimeError):
+        detection.check(cluster)
+    assert len(cluster.deleted) == 1
+
+
+def test_without_falco_the_check_is_skipped(monkeypatch) -> None:
+    cluster = FakeCluster()
+    monkeypatch.setattr(cluster, "pods", lambda *args, **kwargs: [])
+    assert [r.verdict for r in detection.check(cluster)] == [Verdict.SKIPPED]
+    assert cluster.created == []
+
+
+class SharedKernel(FakeCluster):
+    """Falco runs on both nodes, as in kind, where every Falco sees every node's processes. The one
+    on node two is frozen and silent, although node one's Falco reports node two's canary."""
+
+    noisy = False
+
+    def pods(self, selector: str = "", namespace: str | None = None) -> list[dict]:
+        if selector:
+            return [falco_pod("one"), falco_pod("two")]
+        return super().pods(selector, namespace)
+
+    def pod_log(self, namespace: str, pod: str, container: str, since: int) -> str:
+        if pod == "falco-two":
+            return ""
+        commands = [
+            command
+            for manifest in self.created
+            for command in manifest["spec"]["containers"][0]["command"][-1].split("; ")
+            if self.noisy or not command.startswith("cat")
+        ]
+        return "\n".join(ALERT.format(tag=command.split("/")[-1]) for command in commands)
+
+
+def test_only_the_falco_on_the_same_node_counts() -> None:
+    results = {r.scope: r for r in detection.check(SharedKernel())}
+    assert results["node/one"].verdict is Verdict.PROVEN
+    assert results["node/two"].verdict is Verdict.FAILED
+    assert "reported none" in results["node/two"].reason
+
+
+def test_a_falco_that_alerts_on_everything_proves_nothing(monkeypatch) -> None:
+    monkeypatch.setattr(SharedKernel, "noisy", True)
+    results = {r.scope: r for r in detection.check(SharedKernel())}
+    assert results["node/one"].verdict is Verdict.INCONCLUSIVE
+
+
+def test_a_refused_canary_proves_nothing(monkeypatch) -> None:
+    refusal = Reply(allowed=False, status=403, message="exceeded quota: full")
+    monkeypatch.setattr(SharedKernel, "create_pod", lambda *args: refusal)
+    for result in detection.check(SharedKernel()):
+        assert result.verdict is Verdict.INCONCLUSIVE
+        assert "quota" in result.reason

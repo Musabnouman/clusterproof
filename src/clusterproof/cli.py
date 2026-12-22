@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from rich.console import Console
 
 from clusterproof import __version__
-from clusterproof.checks import admission
+from clusterproof.checks import admission, detection
 from clusterproof.model import Report, Target, Verdict
 from clusterproof.render import render
 
@@ -55,6 +55,17 @@ def check(
     image: Annotated[
         str, typer.Option(help="Image named in the test pods, for clusters that restrict images.")
     ] = admission.IMAGE,
+    canaries: Annotated[
+        bool,
+        typer.Option(
+            "--canaries",
+            help="Also test Falco: run one tiny pod per node in a temporary namespace. "
+            "Raises real alerts, tagged 'clusterproof'.",
+        ),
+    ] = False,
+    canary_image: Annotated[
+        str, typer.Option(help="Image for those pods; it needs sh, nc, find and cat.")
+    ] = detection.IMAGE,
     output: Annotated[
         Path | None, typer.Option("--output", "-o", help="Also save the full report as JSON.")
     ] = None,
@@ -62,14 +73,18 @@ def check(
         int, typer.Option(help="Exit with this code if any check failed, for use in CI.")
     ] = 0,
 ) -> None:
-    """Test a cluster's security controls. Safe: test pods are dry runs, so nothing is created."""
+    """Test a cluster's security controls.
+
+    Safe by default: test pods are dry runs, so nothing is created. Only --canaries runs real pods.
+    """
     # Loaded only here: the Kubernetes client takes seconds to import, and other commands need none.
     from clusterproof.cluster import Cluster, ClusterError
 
     started = datetime.now(UTC)
     try:
         cluster = Cluster.connect(kubeconfig, context)
-        typer.echo(f"Testing cluster '{cluster.context}'. Nothing will be created.\n", err=True)
+        note = "Running canary pods; Falco will alert." if canaries else "Nothing will be created."
+        typer.echo(f"Testing cluster '{cluster.context}'. {note}\n", err=True)
         target = Target(
             cluster=cluster.context,
             kubernetes_version=cluster.version(),
@@ -78,6 +93,8 @@ def check(
         chosen = namespace or [n for n in cluster.namespaces() if not n.startswith("kube-")]
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(lambda n: admission.check(cluster, n, image), chosen))
+        if canaries:
+            results += detection.check(cluster, canary_image)
     except ClusterError as error:
         typer.echo(f"Could not test the cluster: {error}.", err=True)
         raise typer.Exit(code=2) from None
@@ -90,6 +107,8 @@ def check(
         results=results,
     )
     render(report, Console())
+    if not canaries:
+        typer.echo("Falco was not tested; add --canaries to test it with harmless pods.", err=True)
     if output:
         output.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     if exit_code and report.count(Verdict.FAILED):

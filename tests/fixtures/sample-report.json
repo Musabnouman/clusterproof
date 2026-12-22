@@ -51,6 +51,7 @@
       "verdict": "proven",
       "reason": "The Falco on this node reported the tagged canary.",
       "decided_by": "Falco rule \"Read sensitive file untrusted\"",
+      "positive_control": {"description": "A harmless read in a twin pod on this node raised no alert", "passed": true},
       "latency_ms": 412
     },
     {
@@ -60,6 +61,7 @@
       "scope": "node/gpu-1",
       "verdict": "failed",
       "reason": "No Falco pod runs on this node: its taint dedicated=gpu:NoSchedule is not tolerated.",
+      "positive_control": {"description": "The same query finds Falco on the other two nodes", "passed": true},
       "fix": {"summary": "Let Falco tolerate every taint", "snippet": "tolerations:\n  - operator: Exists"}
     },
     {

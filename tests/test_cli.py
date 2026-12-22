@@ -31,7 +31,8 @@ def test_schema_describes_the_report_format() -> None:
 def test_show_prints_a_report_card(sample_path) -> None:
     result = runner.invoke(app, ["show", str(sample_path)])
     assert result.exit_code == 0, result.output
-    for expected in ("ADMISSION", "RUNTIME-DETECTION", "FAILED", "INCONCLUSIVE", "2 of 5 proven"):
+    expected_text = ("ADMISSION", "RUNTIME-DETECTION", "FAILED", "INCONCLUSIVE", "2 of 5 proven")
+    for expected in (*expected_text, "control test passed", "control test failed"):
         assert expected in result.output
 
 

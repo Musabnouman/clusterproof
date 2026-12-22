@@ -27,6 +27,30 @@ def test_a_failed_positive_control_forbids_proven_and_failed(verdict: Verdict) -
         _result(verdict, control_passed=False)
 
 
+@pytest.mark.parametrize("verdict", [Verdict.PROVEN, Verdict.FAILED])
+def test_a_missing_positive_control_forbids_proven_and_failed(verdict: Verdict) -> None:
+    with pytest.raises(ValidationError, match="needs a positive control"):
+        CheckResult(
+            check_id="access/secret-read",
+            title="t",
+            control=Control.ACCESS,
+            verdict=verdict,
+            reason="r",
+        )
+
+
+@pytest.mark.parametrize("verdict", [Verdict.INCONCLUSIVE, Verdict.SKIPPED])
+def test_no_control_is_needed_when_nothing_is_claimed(verdict: Verdict) -> None:
+    result = CheckResult(
+        check_id="access/secret-read",
+        title="t",
+        control=Control.ACCESS,
+        verdict=verdict,
+        reason="r",
+    )
+    assert result.positive_control is None
+
+
 def test_a_failed_positive_control_allows_inconclusive() -> None:
     assert _result(Verdict.INCONCLUSIVE, control_passed=False).verdict is Verdict.INCONCLUSIVE
 

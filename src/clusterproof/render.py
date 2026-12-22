@@ -23,6 +23,11 @@ def _details(result: CheckResult) -> str:
     lines = [f"{escape(result.title)}{scope}", escape(result.reason)]
     if result.decided_by:
         lines.append(f"decided by: {escape(result.decided_by)}")
+    if result.positive_control:
+        outcome = "passed" if result.positive_control.passed else "[yellow]failed[/yellow]"
+        lines.append(
+            f"[dim]control test {outcome}: {escape(result.positive_control.description)}[/dim]"
+        )
     if result.latency_ms is not None:
         lines.append(f"reaction time: {result.latency_ms:.0f} ms")
     if result.fix:

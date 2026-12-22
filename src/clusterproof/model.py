@@ -41,7 +41,12 @@ class Evidence(BaseModel):
 
 
 class PositiveControl(BaseModel):
-    """A twin test that must succeed if the test setup works."""
+    """A companion test that must behave as expected, or the main result means nothing.
+
+    Usually the same action without the dangerous part: the safe twin pod is allowed, or a harmless
+    action raises no alert. For a finding read from the cluster (a node with no detector), it shows
+    that the reading itself works: the same query finds the detector on other nodes.
+    """
 
     description: str
     passed: bool
@@ -74,12 +79,15 @@ class CheckResult(BaseModel):
     fix: Fix | None = None
 
     @model_validator(mode="after")
-    def _positive_control_gates_the_verdict(self) -> "CheckResult":
-        # The lesson of the lab: when the twin test fails, the test itself is broken,
-        # so neither "proven" nor "failed" may be claimed.
-        failed_control = self.positive_control is not None and not self.positive_control.passed
-        if failed_control and self.verdict in (Verdict.PROVEN, Verdict.FAILED):
-            raise ValueError("a check whose positive control failed must be 'inconclusive'")
+    def _a_claim_needs_a_passed_control(self) -> "CheckResult":
+        # The lesson of the lab: "proven" and "failed" are both claims about the security control,
+        # and both are worthless if the test itself might be broken. So both need a companion test
+        # that ran and passed. Forgetting it is an error, not a detail.
+        if self.verdict in (Verdict.PROVEN, Verdict.FAILED):
+            if self.positive_control is None:
+                raise ValueError(f"a '{self.verdict}' verdict needs a positive control")
+            if not self.positive_control.passed:
+                raise ValueError("a check whose positive control failed must be 'inconclusive'")
         return self
 
 

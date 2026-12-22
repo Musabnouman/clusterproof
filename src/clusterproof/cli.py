@@ -13,7 +13,7 @@ from rich.console import Console
 from clusterproof import __version__
 from clusterproof.checks import access, admission, detection
 from clusterproof.model import Report, Target, Verdict
-from clusterproof.render import render
+from clusterproof.render import clean, render
 
 app = typer.Typer(
     help="Prove that your Kubernetes security controls actually work.",
@@ -100,7 +100,7 @@ def check(
         if canaries:
             results += detection.check(cluster, canary_image)
     except ClusterError as error:
-        typer.echo(f"Could not test the cluster: {error}.", err=True)
+        typer.echo(f"Could not test the cluster: {clean(str(error))}.", err=True)
         raise typer.Exit(code=2) from None
 
     report = Report(

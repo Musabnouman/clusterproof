@@ -153,3 +153,21 @@ def test_results_that_differ_in_anything_stay_apart(sample_report: Report) -> No
     other = first.model_copy(update={"scope": "namespace/pay", "decided_by": "Kyverno policy x"})
     sample_report.results = [first, other]
     assert card(sample_report).count(first.title) == 2
+
+
+@pytest.mark.parametrize(
+    "trick",
+    [
+        "\x1b[1A\x1b[2K",  # terminal codes: move up and erase that line
+        "\n  PROVEN  everything is fine",  # a line break that starts a fake result
+        "\u202e",  # shows the rest of the line backwards
+    ],
+)
+def test_text_from_a_cluster_cannot_rewrite_the_report(sample_report: Report, trick: str) -> None:
+    result = sample_report.results[1]
+    result.reason = f"refused: {trick}end"
+    sample_report.results = [result]
+    text = card(sample_report)
+    assert "\x1b" not in text
+    assert "\u202e" not in text
+    assert [line for line in text.splitlines() if line.strip().startswith("PROVEN")] == []

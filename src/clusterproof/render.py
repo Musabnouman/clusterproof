@@ -18,6 +18,20 @@ LABEL_WIDTH = max(len(verdict.value) for verdict in Verdict)  # same column widt
 NAMES_SHOWN = 10  # of a group of alike results; the JSON report lists every one
 
 
+def clean(text: str) -> str:
+    """Text from a cluster or a report file without control characters.
+
+    Hidden terminal codes, line breaks or right-to-left marks in, say, a policy's message could
+    otherwise erase or fake lines of the report.
+    """
+    return "".join(char if char.isprintable() else " " for char in text)
+
+
+def _plain(text: str) -> str:
+    """Clean text that rich prints as it is, instead of reading containers[0] as markup."""
+    return escape(clean(text))
+
+
 def _alike(result: CheckResult) -> tuple:
     """Everything a reader sees of a result, apart from where it happened."""
     control, fix = result.positive_control, result.fix
@@ -47,33 +61,32 @@ def _details(results: list[CheckResult]) -> str:
     """Title first, then one line per known fact. Text from a cluster is escaped."""
     result = results[0]  # they are all alike
     where = _where([r.scope for r in results if r.scope])
-    scope = f" [dim]({escape(where)})[/dim]" if where else ""
-    lines = [f"{escape(result.title)}{scope}", escape(result.reason)]
+    scope = f" [dim]({_plain(where)})[/dim]" if where else ""
+    lines = [f"{_plain(result.title)}{scope}", _plain(result.reason)]
     if result.decided_by:
-        lines.append(f"decided by: {escape(result.decided_by)}")
+        lines.append(f"decided by: {_plain(result.decided_by)}")
     if result.positive_control:
         outcome = "passed" if result.positive_control.passed else "[yellow]failed[/yellow]"
         lines.append(
-            f"[dim]control test {outcome}: {escape(result.positive_control.description)}[/dim]"
+            f"[dim]control test {outcome}: {_plain(result.positive_control.description)}[/dim]"
         )
     if result.latency_ms is not None:
         lines.append(f"reaction time: {result.latency_ms:.0f} ms")
     if result.fix:
-        lines.append(f"[bold]fix:[/bold] {escape(result.fix.summary)}")
+        lines.append(f"[bold]fix:[/bold] {_plain(result.fix.summary)}")
     return "\n".join(lines)
 
 
 def render(report: Report, console: Console) -> None:
     """Print the results grouped by kind of control, then a one-line summary.
 
-    Text from a cluster (names, API messages) is escaped: Kubernetes messages contain
-    brackets such as containers[0], which the terminal library would read as markup.
+    Every piece of text that comes from a cluster or a file goes through _plain first.
     """
     target = report.target
-    header = f"[bold]ClusterProof {escape(report.tool_version)}[/bold]"
-    header += f" | cluster {escape(target.cluster)}"
+    header = f"[bold]ClusterProof {_plain(report.tool_version)}[/bold]"
+    header += f" | cluster {_plain(target.cluster)}"
     if target.kubernetes_version:
-        header += f" | Kubernetes {escape(target.kubernetes_version)}"
+        header += f" | Kubernetes {_plain(target.kubernetes_version)}"
     console.print(header)
 
     for control in Control:

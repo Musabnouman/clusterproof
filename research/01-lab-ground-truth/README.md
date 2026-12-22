@@ -8,9 +8,10 @@ Run against the lab from [docs/lab.md](../../docs/lab.md). Each script cleans up
 python research/01-lab-ground-truth/admission_rbac.py
 python research/01-lab-ground-truth/network.py
 python research/01-lab-ground-truth/detection.py
+python research/01-lab-ground-truth/kyverno.py     # needs Kyverno: see docs/lab.md
 ```
 
-## Results (2026-12-17: kind 0.33.0, Kubernetes 1.36.4, Falco 0.45.2, chart 9.2.2, Windows 10 + Docker Desktop on WSL2 kernel 6.18)
+## Results: Pod Security, RBAC, NetworkPolicy, Falco (2026-12-17: kind 0.33.0, Kubernetes 1.36.4, Falco 0.45.2, chart 9.2.2, Windows 10 + Docker Desktop on WSL2 kernel 6.18)
 
 All 26 findings matched. One run each; timings are single measurements, not averages.
 
@@ -58,12 +59,27 @@ One harmless canary per node (reading `/etc/shadow` in a throwaway container, a 
 
 Also observed: Falco's kernel event time and the log time disagree by tens of milliseconds, in the impossible direction (the log line appears *before* the event): -20 ms in one run, -84 ms fifteen minutes later.
 
+## Results: Kyverno (2026-12-22: Kyverno 1.20.0, chart 3.10.0, same lab)
+
+11 of 11 matched, twice in a row. Each policy setting had its own namespace; every test had a safe twin.
+
+| # | Test | Result |
+|---|---|---|
+| K1 | create a classic `ClusterPolicy` | refused: Kyverno 1.20 "removed execution of legacy kyverno.io policy types". Old ones can still be listed, but they do nothing. |
+| K2 | privileged pod against a `ValidatingPolicy`, one per setting | no action named: **refused** (the new type denies by default) · `[Deny]`: refused · `[Warn]`: admitted with a warning naming the policy · `[Audit]`: admitted with **no warning**, so the reply looks as if no policy existed |
+| K3 | Kyverno's webhooks | one per policy, limited to the namespaces that policy selects (never `kube-system` or `kyverno`) |
+| K4 | the trace Audit leaves | an intermediate report saying `fail` within 1.5 s, every time (14 timed attempts). The final PolicyReport came after 25 s and 38 s in two runs, but not within 51 to 100 s in five others; the cause is unknown. |
+| K5 | Kyverno evicted, no node can take it | the webhooks stay. `Fail` (the default) refuses even the safe twin ("connection refused"); `Ignore` admits the privileged pod, and nothing in the reply says so. Namespaces without a policy are unaffected. |
+| K6 | the admission controller scaled to zero | **Kyverno deletes all its webhooks on the way out. Every policy is off, `Fail` ones included, with no error anywhere.** |
+| K7 | Kyverno back | enforcement returns, about 45 s after the restart |
+
 ## Why these happen
 
 - **One kernel.** kind's "nodes" are containers on one machine, so they share one Linux kernel (every node reports kernel `6.18.58.1-microsoft-standard-WSL2`). Falco's eBPF sensor watches the whole kernel, so each Falco pod sees every container on the machine, whichever node it belongs to and even outside the cluster. In a real cluster each node has its own kernel, and a node without Falco is simply blind.
 - **No pod name across nodes.** Falco looks up container details through the container runtime of its own node. That runtime has never heard of a container on another node.
 - **DaemonSet health cannot show the gap.** A DaemonSet only counts nodes its pods are allowed onto. A node excluded by a taint is not "missing"; it was never expected.
 - **The RBAC reason is a first match.** The authorizer stops at the first rule that allows the request and reports that one (*inferred* from the behaviour in B3 and B4).
+- **Kyverno down is two different things.** Killed or evicted, it leaves its webhooks behind, so the API server still asks and applies `Fail` or `Ignore`. Scaled to zero, it removes them first, presumably so that a planned shutdown does not freeze the cluster (*inferred*). Then nothing asks at all.
 - **Two clocks.** The event time is computed from the kernel's clock, anchored when Falco starts; the log time comes from the container runtime. They drift apart (*inferred*: WSL2 adjusts its clock).
 
 ## What this changes in ClusterProof's design
@@ -76,3 +92,5 @@ Also observed: Falco's kernel event time and the log time disagree by tens of mi
 6. **Prove an RBAC fix by asking again.** The reason names one grant among possibly several.
 7. **After changing a NetworkPolicy, wait and retry** before judging it (about 2 s here).
 8. **In the lab, count only our own canaries.** The lab's Falco sees every container on the machine.
+9. **When a dangerous pod is admitted, read the policies to explain why.** An `Audit` policy says nothing in the reply, and its final report can take minutes.
+10. **Check that the guard is on duty.** When everything is admitted, look for missing webhooks and a policy engine scaled to zero, and say so. A scanner that reads policies would report a healthy cluster here; only trying a pod shows the truth.

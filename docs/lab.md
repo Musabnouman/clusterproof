@@ -11,6 +11,7 @@ A throwaway Kubernetes cluster on one machine, with real security controls insta
 | Nodes | 3 | control plane, worker, and worker2 with label `pool=gpu` and taint `dedicated=gpu:NoSchedule` (a dedicated pool, as many companies run for GPUs) |
 | Network plugin | kindnet (kind's default) | enforces NetworkPolicy (measured) |
 | Pod Security Admission | built into Kubernetes | switched on per namespace with labels |
+| Kyverno (optional) | 1.20.0, Helm chart 3.10.0 | policy engine; settings in [lab/kyverno-values.yaml](../lab/kyverno-values.yaml) |
 | Falco | 0.45.2, Helm chart 9.2.2 | modern eBPF sensor; settings in [lab/falco-values.yaml](../lab/falco-values.yaml) |
 
 Memory: about 2.1 GB for the whole lab with Falco running. Downloads, once: about 1.3 GB for the node image and about 0.4 GB for Falco (mostly `falco-driver-loader`, 342 MB, whose job is done in a second on a modern kernel).
@@ -58,6 +59,23 @@ kubectl --kubeconfig $kcfg -n falco get pods -o wide
 ```
 
 Expect two Falco pods (control plane and worker) and none on worker2. That gap is deliberate: it is the chart's default behaviour, and one of the things ClusterProof must catch.
+
+**4. Install Kyverno** (only for the Kyverno checks; about 0.5 GB of memory). Copy its images in with the block from step 2, using this list instead:
+
+```powershell
+$images = "ghcr.io/kyverno/kyverno:v1.20.0", "ghcr.io/kyverno/kyvernopre:v1.20.0", "ghcr.io/kyverno/reports-controller:v1.20.0", "ghcr.io/kyverno/kyverno-cli:v1.20.0"
+```
+
+Then:
+
+```powershell
+helm repo add kyverno https://kyverno.github.io/kyverno/
+helm repo update kyverno
+helm upgrade --install kyverno kyverno/kyverno --version 3.10.0 -n kyverno --create-namespace -f lab/kyverno-values.yaml --kubeconfig $kcfg --wait
+kubectl --kubeconfig $kcfg -n kyverno get pods
+```
+
+Expect the admission controller and the reports controller, both Running.
 
 **Delete everything:**
 

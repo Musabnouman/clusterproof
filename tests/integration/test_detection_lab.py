@@ -27,9 +27,9 @@ def verdicts(tmp_path) -> dict[str, tuple[str, str]]:
     image = "docker.io/library/alpine:3.22"  # already loaded into the lab's nodes
     results = check(tmp_path, "-n", "kube-node-lease", "--canaries", "--canary-image", image)
     return {
-        node: (results[scope]["verdict"], results[scope]["reason"])
+        node: (results[key]["verdict"], results[key]["reason"])
         for node in NODES
-        if (scope := f"node/clusterproof-lab-{node}") in results
+        if (key := ("detection/test-attacks", f"node/clusterproof-lab-{node}")) in results
     }
 
 
@@ -88,5 +88,5 @@ def test_alerts_that_never_reach_the_log_are_inconclusive(tmp_path) -> None:
 def test_without_falco_the_check_is_skipped(tmp_path) -> None:
     run("helm", "uninstall", "falco", "--namespace", "falco", "--wait")
     results = check(tmp_path, "-n", "kube-node-lease", "--canaries")
-    assert results["detection/test-attacks"]["verdict"] == "skipped"
+    assert results["detection/test-attacks", None]["verdict"] == "skipped"
     assert KUBECONFIG  # the lab stays as it was found: no Falco left behind

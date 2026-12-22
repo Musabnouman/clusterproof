@@ -36,6 +36,14 @@ class Reply:
 
 
 @dataclass(frozen=True)
+class Review:
+    """The API server's answer to "may this user do that?"."""
+
+    allowed: bool
+    reason: str = ""  # names the grant behind a yes
+
+
+@dataclass(frozen=True)
 class Node:
     name: str
     taints: tuple[str, ...]  # "reserved" signs, such as dedicated=gpu:NoSchedule
@@ -132,6 +140,26 @@ class Cluster:
     def dry_run_pod(self, namespace: str, manifest: dict) -> Reply:
         """Ask the API server to create this pod without storing it."""
         return self._create(f"/api/v1/namespaces/{namespace}/pods", manifest, dry_run=True)
+
+    def review(
+        self, user: str, groups: tuple[str, ...], verb: str, resource: str, namespace: str
+    ) -> Review | None:
+        """May this user do this? None when our own account may not ask about others."""
+        spec = {
+            "user": user,
+            "groups": list(groups),
+            "resourceAttributes": {"verb": verb, "resource": resource, "namespace": namespace},
+        }
+        body = {
+            "apiVersion": "authorization.k8s.io/v1",
+            "kind": "SubjectAccessReview",
+            "spec": spec,
+        }
+        path = "/apis/authorization.k8s.io/v1/subjectaccessreviews"
+        status, _, answer = self._request("POST", path, body=body)
+        if not 200 <= status < 300:
+            return None
+        return Review(answer["status"]["allowed"], answer["status"].get("reason", ""))
 
     # The calls below are used only by the detection check, which runs real pods.
 

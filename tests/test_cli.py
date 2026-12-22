@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 from clusterproof import __version__
 from clusterproof.checks import detection
 from clusterproof.cli import app
-from clusterproof.cluster import Cluster, ClusterError, Reply
+from clusterproof.cluster import Cluster, ClusterError, Reply, Review
 from clusterproof.model import Report, Verdict
 from clusterproof.render import render
 
@@ -75,6 +75,9 @@ class FakeCluster:
     def namespaces(self) -> list[str]:
         return ["default", "kube-system", "shop"]
 
+    def review(self, user, groups, verb, resource, namespace) -> Review:
+        return Review(allowed="system:masters" in groups)
+
     def dry_run_pod(self, namespace: str, manifest: dict) -> Reply:
         privileged = manifest["spec"]["containers"][0]["securityContext"]["privileged"]
         raw = self.replies[self.cases[namespace]]["privileged" if privileged else "twin"]
@@ -92,11 +95,13 @@ def test_check_covers_every_namespace_except_kube_ones(fake_cluster, tmp_path) -
     out = tmp_path / "report.json"
     result = runner.invoke(app, ["check", "--output", str(out)])
     assert result.exit_code == 0, result.output
-    assert "1 of 2 proven" in result.output
+    assert "3 of 4 proven" in result.output
     report = Report.model_validate_json(out.read_text(encoding="utf-8"))
-    assert {r.scope: r.verdict for r in report.results} == {
-        "namespace/default": Verdict.FAILED,
-        "namespace/shop": Verdict.PROVEN,
+    assert {(r.check_id, r.scope): r.verdict for r in report.results} == {
+        ("admission/privileged-pod", "namespace/default"): Verdict.FAILED,
+        ("admission/privileged-pod", "namespace/shop"): Verdict.PROVEN,
+        ("access/secret-read", "namespace/default"): Verdict.PROVEN,
+        ("access/secret-read", "namespace/shop"): Verdict.PROVEN,
     }
 
 
@@ -122,3 +127,29 @@ def test_real_pods_run_only_when_asked_for(fake_cluster, monkeypatch) -> None:
     assert images == []
     runner.invoke(app, ["check", "--canaries"])
     assert images == [detection.IMAGE]
+
+
+def card(report: Report) -> str:
+    out = io.StringIO()
+    render(report, Console(file=out, width=200, color_system=None))
+    return out.getvalue()
+
+
+def test_alike_results_are_printed_once(sample_report: Report) -> None:
+    first = sample_report.results[0]
+    names = [f"team-{n:02}" for n in range(12)]
+    sample_report.results = [
+        first.model_copy(update={"scope": f"namespace/{name}"}) for name in names
+    ]
+    text = card(sample_report)
+    assert text.count(first.title) == 1
+    assert "12 namespaces: team-00, team-01" in text
+    assert "and 2 more" in text
+    assert "12 of 12 proven" in text  # grouping changes the printing, not the counting
+
+
+def test_results_that_differ_in_anything_stay_apart(sample_report: Report) -> None:
+    first = sample_report.results[0]
+    other = first.model_copy(update={"scope": "namespace/pay", "decided_by": "Kyverno policy x"})
+    sample_report.results = [first, other]
+    assert card(sample_report).count(first.title) == 2

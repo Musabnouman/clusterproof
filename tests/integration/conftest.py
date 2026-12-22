@@ -39,11 +39,11 @@ def kubectl(*args: str, stdin: str | None = None) -> str:
     return done.stdout
 
 
-def check(tmp_path: Path, *args: str) -> dict[str, dict]:
-    """Run `clusterproof check` for real; return its results by scope."""
+def check(tmp_path: Path, *args: str) -> dict[tuple[str, str | None], dict]:
+    """Run `clusterproof check` for real; return its results by check ID and scope."""
     out = tmp_path / "report.json"
     target = ["check", "--kubeconfig", KUBECONFIG, "--context", CONTEXT, "--output", str(out)]
     done = CliRunner().invoke(app, [*target, *args])
     assert done.exit_code == 0, done.output
     results = json.loads(out.read_text(encoding="utf-8"))["results"]
-    return {result["scope"] or result["check_id"]: result for result in results}
+    return {(result["check_id"], result["scope"]): result for result in results}

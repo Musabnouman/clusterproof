@@ -15,11 +15,39 @@ STYLE = {
     Verdict.SKIPPED: "dim",
 }
 LABEL_WIDTH = max(len(verdict.value) for verdict in Verdict)  # same column width in every section
+NAMES_SHOWN = 10  # of a group of alike results; the JSON report lists every one
 
 
-def _details(result: CheckResult) -> str:
+def _alike(result: CheckResult) -> tuple:
+    """Everything a reader sees of a result, apart from where it happened."""
+    control, fix = result.positive_control, result.fix
+    return (
+        result.title,
+        result.verdict,
+        result.reason,
+        result.decided_by,
+        (control.passed, control.description) if control else None,
+        result.latency_ms,
+        fix.summary if fix else None,
+    )
+
+
+def _where(scopes: list[str]) -> str:
+    """'namespace/shop', or '3 namespaces: pay, shop, web' for results that are otherwise alike."""
+    if len(scopes) < 2:
+        return "".join(scopes)
+    kinds, names = zip(*(scope.split("/", 1) for scope in scopes), strict=True)
+    if len(set(kinds)) > 1:
+        return ", ".join(scopes)
+    more = f" and {len(names) - NAMES_SHOWN} more" if len(names) > NAMES_SHOWN else ""
+    return f"{len(names)} {kinds[0]}s: {', '.join(names[:NAMES_SHOWN])}{more}"
+
+
+def _details(results: list[CheckResult]) -> str:
     """Title first, then one line per known fact. Text from a cluster is escaped."""
-    scope = f" [dim]({escape(result.scope)})[/dim]" if result.scope else ""
+    result = results[0]  # they are all alike
+    where = _where([r.scope for r in results if r.scope])
+    scope = f" [dim]({escape(where)})[/dim]" if where else ""
     lines = [f"{escape(result.title)}{scope}", escape(result.reason)]
     if result.decided_by:
         lines.append(f"decided by: {escape(result.decided_by)}")
@@ -57,9 +85,12 @@ def render(report: Report, console: Console) -> None:
         table = Table.grid(padding=(0, 2))
         table.add_column(no_wrap=True, min_width=LABEL_WIDTH)
         table.add_column()
+        groups: dict[tuple, list[CheckResult]] = {}
         for result in results:
-            label = f"[{STYLE[result.verdict]}]{result.verdict.value.upper()}[/]"
-            table.add_row(label, _details(result))
+            groups.setdefault(_alike(result), []).append(result)
+        for group in groups.values():
+            verdict = group[0].verdict
+            table.add_row(f"[{STYLE[verdict]}]{verdict.value.upper()}[/]", _details(group))
         console.print(Padding(table, (0, 0, 0, 2)))
 
     tested = len(report.results) - report.count(Verdict.SKIPPED)

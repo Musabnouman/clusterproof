@@ -67,6 +67,7 @@ spec: {hard: {pods: "0"}}
 ---
 """
 SECURITY = "pod-security.kubernetes.io"
+CHECK = "admission/privileged-pod"
 
 # namespace -> (setup, verdict, who refused it, words in the reason)
 CASES = {
@@ -117,15 +118,15 @@ def cases():
 def test_every_verdict_is_right(cases, tmp_path) -> None:
     results = check(tmp_path, *[arg for name in cases for arg in ("--namespace", name)])
     for name, (_, verdict, decided_by, words) in cases.items():
-        result = results[f"namespace/{name}"]
+        result = results[CHECK, f"namespace/{name}"]
         assert (result["verdict"], result["decided_by"]) == (verdict, decided_by), name
         assert words in result["reason"], name
 
 
 def test_the_printed_label_fix_turns_a_failure_into_proof(cases, tmp_path) -> None:
-    fix = check(tmp_path, "--namespace", "gt-none")["namespace/gt-none"]["fix"]
+    fix = check(tmp_path, "--namespace", "gt-none")[CHECK, "namespace/gt-none"]["fix"]
     for line in fix["snippet"].splitlines():
         if line.startswith("kubectl label --overwrite"):
             kubectl(*line.split()[1:])
-    after = check(tmp_path, "--namespace", "gt-none")["namespace/gt-none"]
+    after = check(tmp_path, "--namespace", "gt-none")[CHECK, "namespace/gt-none"]
     assert (after["verdict"], after["decided_by"]) == ("proven", "Pod Security (baseline:latest)")

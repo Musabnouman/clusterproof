@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from rich.console import Console
 
 from clusterproof import __version__
-from clusterproof.checks import admission, detection
+from clusterproof.checks import access, admission, detection
 from clusterproof.model import Report, Target, Verdict
 from clusterproof.render import render
 
@@ -93,6 +93,10 @@ def check(
         chosen = namespace or [n for n in cluster.namespaces() if not n.startswith("kube-")]
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(lambda n: admission.check(cluster, n, image), chosen))
+            sure = access.controls(cluster)
+            results += pool.map(
+                lambda n: access.check(cluster, n, access.others_for(n, chosen), sure), chosen
+            )
         if canaries:
             results += detection.check(cluster, canary_image)
     except ClusterError as error:

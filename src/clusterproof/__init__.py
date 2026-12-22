@@ -1,8 +1,4 @@
 """ClusterProof: prove that Kubernetes security controls actually work."""
 
-from importlib.metadata import PackageNotFoundError, version
-
-try:
-    __version__ = version("clusterproof")
-except PackageNotFoundError:  # running from a source folder that was never installed
-    __version__ = "0.0.0+unknown"
+# The only place the version is written; pyproject.toml reads it from here when building.
+__version__ = "0.1.0.dev0"

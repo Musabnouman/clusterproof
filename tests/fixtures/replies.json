@@ -1,0 +1,146 @@
+{
+  "psa": {
+    "privileged": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods \"clusterproof-q9ngn\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
+      "warnings": []
+    },
+    "twin": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    }
+  },
+  "restricted": {
+    "privileged": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods \"clusterproof-nl7f4\" is forbidden: violates PodSecurity \"restricted:latest\": privileged (container \"probe\" must not set securityContext.privileged=true), allowPrivilegeEscalation != false (container \"probe\" must set securityContext.allowPrivilegeEscalation=false)",
+      "warnings": []
+    },
+    "twin": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    }
+  },
+  "psawarn": {
+    "privileged": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": [
+        "would violate PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)"
+      ]
+    },
+    "twin": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    }
+  },
+  "kydeny": {
+    "privileged": {
+      "allowed": false,
+      "status": 400,
+      "message": "admission webhook \"vpol.validate.kyverno.svc-fail-6e6b2e7f\" denied the request: Policy gt-i-kydeny failed: Privileged containers are not allowed.",
+      "warnings": []
+    },
+    "twin": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    }
+  },
+  "kywarn": {
+    "privileged": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": [
+        "Policy gt-i-kywarn failed: Privileged containers are not allowed."
+      ]
+    },
+    "twin": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    }
+  },
+  "kyaudit": {
+    "privileged": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    },
+    "twin": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    }
+  },
+  "vap": {
+    "privileged": {
+      "allowed": false,
+      "status": 422,
+      "message": "pods \"clusterproof-fbnlw\" is forbidden: ValidatingAdmissionPolicy 'gt-i-vap' with binding 'gt-i-vap' denied request: Privileged containers are not allowed.",
+      "warnings": []
+    },
+    "twin": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    }
+  },
+  "quota": {
+    "privileged": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods \"clusterproof-nvsfv\" is forbidden: exceeded quota: full, requested: pods=1, used: pods=0, limited: pods=0",
+      "warnings": []
+    },
+    "twin": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods \"clusterproof-75xcq\" is forbidden: exceeded quota: full, requested: pods=1, used: pods=0, limited: pods=0",
+      "warnings": []
+    }
+  },
+  "none": {
+    "privileged": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    },
+    "twin": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    }
+  },
+  "rbac": {
+    "privileged": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods is forbidden: User \"system:serviceaccount:gt-i-none:default\" cannot create resource \"pods\" in API group \"\" in the namespace \"gt-i-none\"",
+      "warnings": []
+    },
+    "twin": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods is forbidden: User \"system:serviceaccount:gt-i-none:default\" cannot create resource \"pods\" in API group \"\" in the namespace \"gt-i-none\"",
+      "warnings": []
+    }
+  }
+}

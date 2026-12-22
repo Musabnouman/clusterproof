@@ -2,7 +2,7 @@
 
 Prove that your Kubernetes security controls actually work, not just that they are installed.
 
-> **Status: early development.** Nothing here is ready to use yet. The roadmap below says what exists and what is only planned.
+> **Status: early development.** One check works today: does your cluster really refuse privileged pods? The roadmap below says what is planned next.
 
 ## Why
 
@@ -14,6 +14,32 @@ Security scanners report what a cluster is *configured* to do. They cannot see w
 - an alert fires, but the route that should deliver it is broken.
 
 A broken alarm makes no noise, so from the outside it looks exactly like a quiet day.
+
+## Try it
+
+Python 3.12 or newer. Not on PyPI yet, so install from a copy of this repository:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install .
+.\.venv\Scripts\clusterproof check                      # every namespace in your current kubectl context
+.\.venv\Scripts\clusterproof check -n shop -o report.json  # one namespace, plus the full report as JSON
+```
+
+(On Linux or macOS: `.venv/bin/clusterproof`.) Real output from the lab, shortened:
+
+```
+ADMISSION
+  PROVEN  Privileged containers are refused (namespace/shop)
+          A privileged pod was refused, and its safe twin was allowed.
+          decided by: Kyverno policy no-privileged
+          control test passed: The same pod without 'privileged' is allowed
+  FAILED  Privileged containers are refused (namespace/payments)
+          A privileged pod would be created: Pod Security (baseline:latest) only warns here.
+          fix: Refuse them here with Pod Security, which is built into Kubernetes
+```
+
+**Is it safe?** Yes: test pods are sent as *dry runs*, so the API server judges them and answers, but creates and stores nothing. Your account still needs permission to create pods, because Kubernetes authorises a dry run like the real thing, and the requests may show up in the cluster's audit log. For CI, `--exit-code 1` fails the job when any check fails.
 
 ## What it will do
 
@@ -33,7 +59,7 @@ It then prints a report card with a fix for every failure, and runs the test aga
 | Milestone | Done when | Status |
 |---|---|---|
 | Lab | a local three-node kind cluster, and ground-truth checks for each control written down | in progress: [lab](docs/lab.md) built; Pod Security, RBAC, NetworkPolicy, Falco and Kyverno checked ([results](research/01-lab-ground-truth/README.md)); alert delivery next |
-| v0.1 `check` | report card for admission and runtime detection on a real cluster | in progress: package, result format (`clusterproof schema`) and report card (`clusterproof show`) done; the checks themselves next |
+| v0.1 `check` | report card for admission and runtime detection on a real cluster | in progress: `clusterproof check` tests whether privileged pods are refused, names the control that decided (Pod Security, Kyverno or Kubernetes' own policies) and gives a fix; runtime detection next |
 | Goes public | 3 to 5 checks work on a real cluster; name and license chosen; a security policy and a quick start | planned |
 | v0.2 | alert delivery and timing, every node, network and access checks | planned |
 | v0.3 `watch` | runs inside the cluster on a schedule; metrics, and an alert when a control breaks | planned |

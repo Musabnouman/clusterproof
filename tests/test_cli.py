@@ -3,12 +3,14 @@
 import io
 import json
 
+import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
 from clusterproof import __version__
 from clusterproof.cli import app
-from clusterproof.model import Report
+from clusterproof.cluster import Cluster, ClusterError, Reply
+from clusterproof.model import Report, Verdict
 from clusterproof.render import render
 
 runner = CliRunner()
@@ -52,3 +54,61 @@ def test_text_from_the_cluster_is_printed_literally(sample_report: Report) -> No
     assert "[red]brackets[/red]" in text
     assert "spec.containers[0]" in text
     assert text.index("ADMISSION") < text.index("RUNTIME-DETECTION") < text.index("NETWORK")
+
+
+class FakeCluster:
+    """Answers with replies recorded in the lab: 'shop' refuses privileged pods, others do not."""
+
+    context = "fake"
+    cases = {"shop": "psa", "default": "none"}
+
+    def __init__(self, replies: dict) -> None:
+        self.replies = replies
+
+    def version(self) -> str:
+        return "v1.36.4"
+
+    def node_count(self) -> int:
+        return 3
+
+    def namespaces(self) -> list[str]:
+        return ["default", "kube-system", "shop"]
+
+    def dry_run_pod(self, namespace: str, manifest: dict) -> Reply:
+        privileged = manifest["spec"]["containers"][0]["securityContext"]["privileged"]
+        raw = self.replies[self.cases[namespace]]["privileged" if privileged else "twin"]
+        return Reply(**{**raw, "warnings": tuple(raw["warnings"])})
+
+
+@pytest.fixture
+def fake_cluster(monkeypatch, sample_path) -> None:
+    replies = json.loads((sample_path.parent / "replies.json").read_text(encoding="utf-8"))
+    fake = FakeCluster(replies)
+    monkeypatch.setattr(Cluster, "connect", classmethod(lambda cls, *args: fake))
+
+
+def test_check_covers_every_namespace_except_kube_ones(fake_cluster, tmp_path) -> None:
+    out = tmp_path / "report.json"
+    result = runner.invoke(app, ["check", "--output", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "1 of 2 proven" in result.output
+    report = Report.model_validate_json(out.read_text(encoding="utf-8"))
+    assert {r.scope: r.verdict for r in report.results} == {
+        "namespace/default": Verdict.FAILED,
+        "namespace/shop": Verdict.PROVEN,
+    }
+
+
+def test_check_can_fail_a_ci_job(fake_cluster) -> None:
+    assert runner.invoke(app, ["check", "--exit-code", "3"]).exit_code == 3
+    assert runner.invoke(app, ["check", "-n", "shop", "--exit-code", "3"]).exit_code == 0
+
+
+def test_check_explains_why_it_cannot_run(monkeypatch) -> None:
+    def refuse(cls, *args):
+        raise ClusterError("there is no context 'x' in the kubeconfig")
+
+    monkeypatch.setattr(Cluster, "connect", classmethod(refuse))
+    result = runner.invoke(app, ["check", "--context", "x"])
+    assert result.exit_code == 2
+    assert "there is no context 'x'" in result.output

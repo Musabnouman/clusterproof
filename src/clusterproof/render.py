@@ -69,3 +69,7 @@ def render(report: Report, console: Console) -> None:
         f" | {report.count(Verdict.INCONCLUSIVE)} inconclusive"
         f" | {report.count(Verdict.SKIPPED)} skipped"
     )
+    if any(result.fix and result.fix.snippet for result in report.results):
+        console.print(
+            "[dim]Exact commands for every fix are in the JSON report: --output report.json[/dim]"
+        )

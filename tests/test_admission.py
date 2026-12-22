@@ -25,6 +25,7 @@ EXPECTED = {
     "restricted": ("proven", "Pod Security (restricted:latest)", ""),
     "psawarn": ("failed", None, "Pod Security (baseline:latest) only warns here"),
     "kydeny": ("proven", "Kyverno policy gt-i-kydeny", ""),
+    "kylegacy": ("proven", "Kyverno policy disallow-privileged-containers", ""),
     "kywarn": ("failed", None, "Kyverno policy gt-i-kywarn only warns"),
     "kyaudit": ("failed", None, "nothing even warned"),
     "vap": ("proven", "ValidatingAdmissionPolicy gt-i-vap", ""),

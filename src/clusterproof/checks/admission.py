@@ -33,6 +33,13 @@ REFUSED_BY = (
         ),
         "Kyverno policy {0}",
     ),
+    (  # Kyverno 1.19 and earlier, with its classic ClusterPolicy
+        re.compile(
+            r'admission webhook "[^"]*kyverno[^"]*" denied the request:\s+resource \S+ was '
+            r"blocked due to the following policies\s+([^\s:]+):"
+        ),
+        "Kyverno policy {0}",
+    ),
     (re.compile(r'admission webhook "([^"]+)" denied the request'), 'admission webhook "{0}"'),
 )
 

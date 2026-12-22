@@ -26,7 +26,7 @@ python -m venv .venv
 .\.venv\Scripts\clusterproof check -n shop -o report.json  # one namespace, plus the full report as JSON
 ```
 
-(On Linux or macOS: `.venv/bin/clusterproof`.) Real output from the lab, shortened:
+(On Linux or macOS: `.venv/bin/clusterproof`.) Example output from the lab (names changed, shortened):
 
 ```
 ADMISSION

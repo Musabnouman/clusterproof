@@ -73,6 +73,17 @@ Also observed: Falco's kernel event time and the log time disagree by tens of mi
 | K6 | the admission controller scaled to zero | **Kyverno deletes all its webhooks on the way out. Every policy is off, `Fail` ones included, with no error anywhere.** |
 | K7 | Kyverno back | enforcement returns, about 45 s after the restart |
 
+### Upgrading Kyverno from 1.19 to 1.20 (2026-12-22, one run)
+
+A fresh lab with Kyverno 1.19.2 (chart 3.9.2) and one classic `ClusterPolicy` that refuses privileged pods. `clusterproof check` answered *proven* before the upgrade.
+
+| # | How the upgrade was done | What happened | `clusterproof check` afterwards |
+|---|---|---|---|
+| U1 | `helm upgrade` to chart 3.10.0 | **stops**, exit code 1: "Found 1 legacy kyverno.io policy resource(s) on the cluster". Kyverno stays on 1.19. A second check runs as a hook job, for tools that honour hooks. | *proven* |
+| U2 | `helm template --no-hooks` piped to `kubectl apply --server-side`, as many pipelines do | exit code 0, no warning, Kyverno 1.20 running | ***failed*: a privileged pod would be created** |
+
+In U2 the only sign is the policy's own status: `READY: False`, "policy is not enforced: legacy kyverno.io policies are no longer supported". A deployment that never looks there reports success while the protection is gone. The chart's documented override (`acknowledgeLegacyPoliciesNotEnforced`) would lead to the same state, knowingly; it was not tested.
+
 ## Why these happen
 
 - **One kernel.** kind's "nodes" are containers on one machine, so they share one Linux kernel (every node reports kernel `6.18.58.1-microsoft-standard-WSL2`). Falco's eBPF sensor watches the whole kernel, so each Falco pod sees every container on the machine, whichever node it belongs to and even outside the cluster. In a real cluster each node has its own kernel, and a node without Falco is simply blind.
@@ -93,4 +104,5 @@ Also observed: Falco's kernel event time and the log time disagree by tens of mi
 7. **After changing a NetworkPolicy, wait and retry** before judging it (about 2 s here).
 8. **In the lab, count only our own canaries.** The lab's Falco sees every container on the machine.
 9. **When a dangerous pod is admitted, read the policies to explain why.** An `Audit` policy says nothing in the reply, and its final report can take minutes.
-10. **Check that the guard is on duty.** When everything is admitted, look for missing webhooks and a policy engine scaled to zero, and say so. A scanner that reads policies would report a healthy cluster here; only trying a pod shows the truth.
+10. **Test after every upgrade.** U2 changed nothing a deployment tool reports, and only trying a pod showed it. This is what the planned `ci` and `watch` modes are for.
+11. **Check that the guard is on duty.** When everything is admitted, look for missing webhooks and a policy engine scaled to zero, and say so. A scanner that reads policies would report a healthy cluster here; only trying a pod shows the truth.

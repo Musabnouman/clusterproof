@@ -142,5 +142,19 @@
       "message": "pods is forbidden: User \"system:serviceaccount:gt-i-none:default\" cannot create resource \"pods\" in API group \"\" in the namespace \"gt-i-none\"",
       "warnings": []
     }
+  },
+  "kylegacy": {
+    "privileged": {
+      "allowed": false,
+      "status": 400,
+      "warnings": [],
+      "message": "admission webhook \"validate.kyverno.svc-fail\" denied the request: \n\nresource Pod/gt-upg/clusterproof-mn9tl was blocked due to the following policies \n\ndisallow-privileged-containers:\n  privileged-containers: 'validation error: Privileged mode is disallowed. rule privileged-containers failed at path /spec/containers/0/securityContext/privileged/'\n"
+    },
+    "twin": {
+      "allowed": true,
+      "status": 201,
+      "message": "",
+      "warnings": []
+    }
   }
 }

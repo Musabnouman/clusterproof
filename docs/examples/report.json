@@ -1,0 +1,283 @@
+{
+  "schema_version": "1",
+  "tool_version": "0.1.0.dev0",
+  "started_at": "2026-12-22T11:09:41.881869Z",
+  "finished_at": "2026-12-22T11:10:08.914134Z",
+  "target": {
+    "cluster": "example",
+    "kubernetes_version": "v1.36.4",
+    "nodes": 3
+  },
+  "results": [
+    {
+      "check_id": "admission/privileged-pod",
+      "title": "Privileged containers are refused",
+      "control": "admission",
+      "scope": "namespace/payments",
+      "verdict": "failed",
+      "reason": "A privileged pod would be created: Pod Security (baseline:latest) only warns here.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same pod without 'privileged' is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "privileged pod: allowed (dry run)",
+          "detail": "would violate PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": {
+        "summary": "Refuse them here with Pod Security, which is built into Kubernetes",
+        "snippet": "# Preview first: warnings list running pods that would no longer be allowed\nkubectl label --dry-run=server --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline\nkubectl label --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline"
+      }
+    },
+    {
+      "check_id": "admission/privileged-pod",
+      "title": "Privileged containers are refused",
+      "control": "admission",
+      "scope": "namespace/payroll",
+      "verdict": "proven",
+      "reason": "A privileged pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "The same pod without 'privileged' is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "privileged pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-q9ngn\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/privileged-pod",
+      "title": "Privileged containers are refused",
+      "control": "admission",
+      "scope": "namespace/shop",
+      "verdict": "proven",
+      "reason": "A privileged pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "The same pod without 'privileged' is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "privileged pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-q9ngn\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/privileged-pod",
+      "title": "Privileged containers are refused",
+      "control": "admission",
+      "scope": "namespace/web",
+      "verdict": "proven",
+      "reason": "A privileged pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "The same pod without 'privileged' is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "privileged pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-q9ngn\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "access/secret-read",
+      "title": "Ordinary pods cannot read Secrets",
+      "control": "access",
+      "scope": "namespace/payments",
+      "verdict": "proven",
+      "reason": "Pods with this namespace's default account cannot read Secrets here, in 4 other namespaces, or across the cluster.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same question gets yes for cluster admins and no for an unknown user",
+        "passed": true
+      },
+      "evidence": [],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "access/secret-read",
+      "title": "Ordinary pods cannot read Secrets",
+      "control": "access",
+      "scope": "namespace/payroll",
+      "verdict": "proven",
+      "reason": "Pods with this namespace's default account cannot read Secrets here, in 4 other namespaces, or across the cluster.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same question gets yes for cluster admins and no for an unknown user",
+        "passed": true
+      },
+      "evidence": [],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "access/secret-read",
+      "title": "Ordinary pods cannot read Secrets",
+      "control": "access",
+      "scope": "namespace/shop",
+      "verdict": "failed",
+      "reason": "Any pod with this namespace's default account can read all Secrets in payroll.",
+      "decided_by": "RoleBinding shop-reads-payroll",
+      "positive_control": {
+        "description": "The same question gets yes for cluster admins and no for an unknown user",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "access-review",
+          "summary": "read Secrets in payroll: allowed",
+          "detail": "RBAC: allowed by RoleBinding \"shop-reads-payroll/payroll\" of ClusterRole \"secret-reader\" to ServiceAccount \"default/shop\"",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": {
+        "summary": "Remove the default account from RoleBinding shop-reads-payroll",
+        "snippet": "# Look first: this grant may serve other accounts too\nkubectl describe rolebinding shop-reads-payroll --namespace payroll\n# If only the default account uses it:\nkubectl delete rolebinding shop-reads-payroll --namespace payroll\n# Then test again: only one grant is named at a time, and another may remain"
+      }
+    },
+    {
+      "check_id": "access/secret-read",
+      "title": "Ordinary pods cannot read Secrets",
+      "control": "access",
+      "scope": "namespace/web",
+      "verdict": "proven",
+      "reason": "Pods with this namespace's default account cannot read Secrets here, in 4 other namespaces, or across the cluster.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same question gets yes for cluster admins and no for an unknown user",
+        "passed": true
+      },
+      "evidence": [],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "detection/test-attacks",
+      "title": "Falco notices test attacks",
+      "control": "runtime-detection",
+      "scope": "node/control-plane-1",
+      "verdict": "proven",
+      "reason": "The node's own Falco reported 2 of 2 test attacks.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "An ordinary action in the same pod raised no alert",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "alert",
+          "summary": "netcat: reported by falco-tpqlr",
+          "detail": "{\"hostname\":\"control-plane-1\",\"output\":\"11:10:00.225377210: Warning Netcat runs inside container that allows remote code execution | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=nc proc_exepath=/bin/nc parent=sh command=nc -w 1 127.0.0.1 9 -e /bin/true clusterproof-9b24842a-0-netcat terminal=0 exe_flags=EXE_LOWER_LAYER container_id=dd931ae4759a container_name=canary container_image_repository=registry.k8s.io/e2e-test-images/busybox container_image_tag=a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1 k8s_pod_name=clusterproof-9b24842a-0 k8s_ns_name=clusterproof-9b24842a\",\"output_fields\":{\"container.id\":\"dd931ae4759a\",\"container.image.repository\":\"registry.k8s.io/e2e-test-images/busybox\",\"container.image.tag\":\"a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1797937800225377210,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-9b24842a\",\"k8s.pod.name\":",
+          "observed_at": null
+        },
+        {
+          "kind": "alert",
+          "summary": "keys: reported by falco-tpqlr",
+          "detail": "{\"hostname\":\"control-plane-1\",\"output\":\"11:10:00.335562484: Warning Grep private keys or passwords activities found | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=find proc_exepath=/bin/find parent=sh command=find /tmp/clusterproof-9b24842a-0-keys -name id_rsa terminal=0 exe_flags=EXE_LOWER_LAYER container_id=dd931ae4759a container_name=canary container_image_repository=registry.k8s.io/e2e-test-images/busybox container_image_tag=a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1 k8s_pod_name=clusterproof-9b24842a-0 k8s_ns_name=clusterproof-9b24842a\",\"output_fields\":{\"container.id\":\"dd931ae4759a\",\"container.image.repository\":\"registry.k8s.io/e2e-test-images/busybox\",\"container.image.tag\":\"a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1797937800335562484,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-9b24842a\",\"k8s.pod.name\":\"clusterproof-9b24842a-",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "detection/test-attacks",
+      "title": "Falco notices test attacks",
+      "control": "runtime-detection",
+      "scope": "node/worker-1",
+      "verdict": "proven",
+      "reason": "The node's own Falco reported 2 of 2 test attacks.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "An ordinary action in the same pod raised no alert",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "alert",
+          "summary": "netcat: reported by falco-xhfk5",
+          "detail": "{\"hostname\":\"worker-1\",\"output\":\"11:09:59.652548416: Warning Netcat runs inside container that allows remote code execution | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=nc proc_exepath=/bin/nc parent=sh command=nc -w 1 127.0.0.1 9 -e /bin/true clusterproof-9b24842a-1-netcat terminal=0 exe_flags=EXE_LOWER_LAYER container_id=dfd1ac8eed67 container_name=canary container_image_repository=registry.k8s.io/e2e-test-images/busybox container_image_tag=a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1 k8s_pod_name=clusterproof-9b24842a-1 k8s_ns_name=clusterproof-9b24842a\",\"output_fields\":{\"container.id\":\"dfd1ac8eed67\",\"container.image.repository\":\"registry.k8s.io/e2e-test-images/busybox\",\"container.image.tag\":\"a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1797937799652548416,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-9b24842a\",\"k8s.pod.name\":\"cluste",
+          "observed_at": null
+        },
+        {
+          "kind": "alert",
+          "summary": "keys: reported by falco-xhfk5",
+          "detail": "{\"hostname\":\"worker-1\",\"output\":\"11:09:59.706129693: Warning Grep private keys or passwords activities found | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=find proc_exepath=/bin/find parent=sh command=find /tmp/clusterproof-9b24842a-1-keys -name id_rsa terminal=0 exe_flags=EXE_LOWER_LAYER container_id=dfd1ac8eed67 container_name=canary container_image_repository=registry.k8s.io/e2e-test-images/busybox container_image_tag=a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1 k8s_pod_name=clusterproof-9b24842a-1 k8s_ns_name=clusterproof-9b24842a\",\"output_fields\":{\"container.id\":\"dfd1ac8eed67\",\"container.image.repository\":\"registry.k8s.io/e2e-test-images/busybox\",\"container.image.tag\":\"a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1797937799706129693,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-9b24842a\",\"k8s.pod.name\":\"clusterproof-9b24842a-1\",\"pro",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "detection/test-attacks",
+      "title": "Falco notices test attacks",
+      "control": "runtime-detection",
+      "scope": "node/gpu-1",
+      "verdict": "failed",
+      "reason": "No Falco pod runs on this node, so nothing there is watched. Its taints keep Falco away: dedicated=gpu:NoSchedule.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same query finds Falco on 2 other node(s)",
+        "passed": true
+      },
+      "evidence": [],
+      "latency_ms": null,
+      "fix": {
+        "summary": "Let Falco run on every node: tolerate every taint",
+        "snippet": "# In Falco's Helm values\ntolerations:\n  - operator: Exists"
+      }
+    }
+  ]
+}

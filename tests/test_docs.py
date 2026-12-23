@@ -1,0 +1,71 @@
+"""The documentation must keep matching the program."""
+
+import re
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from clusterproof.checks import access, admission, detection
+from clusterproof.cli import app
+from clusterproof.model import Report, Verdict
+
+ROOT = Path(__file__).parents[1]
+PAGES = [
+    *(ROOT / name for name in ("README.md", "CONTRIBUTING.md", "SECURITY.md")),
+    *(ROOT / "docs" / f"{name}.md" for name in ("usage", "checks", "how-it-works")),
+    *(ROOT / "docs" / f"{name}.md" for name in ("threat-model", "lab")),
+    ROOT / "research" / "01-lab-ground-truth" / "README.md",
+]
+
+
+def read(name: str) -> str:
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+def anchors(page: Path) -> set[str]:
+    """The link targets GitHub makes from a page's headings."""
+    headings = re.findall(r"^#+ (.+)$", page.read_text(encoding="utf-8"), re.M)
+    return {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in headings}
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: page.relative_to(ROOT).as_posix())
+def test_links_between_pages_work(page: Path) -> None:
+    text = re.sub(r"```.*?```", "", page.read_text(encoding="utf-8"), flags=re.S)
+    for link in re.findall(r"\]\((?!https?:)([^)\s]+)\)", text):
+        path, _, anchor = link.partition("#")
+        target = (page.parent / path).resolve() if path else page
+        assert target.exists(), link
+        if anchor:
+            assert anchor in anchors(target), link
+
+
+def test_every_option_is_documented_and_every_documented_option_exists() -> None:
+    shown = CliRunner().invoke(app, ["check", "--help"], env={"COLUMNS": "200"}).output
+    exists = set(re.findall(r"--[a-z][a-z-]+", shown)) - {"--help"}
+    table = read("docs/usage.md").split("## Options of `check`")[1].split("##")[0]
+    documented = set(re.findall(r"--[a-z][a-z-]+", table))
+    assert documented == exists
+
+
+def test_every_check_has_a_section() -> None:
+    page = read("docs/checks.md")
+    for check in (admission, access, detection):
+        assert f"`{check.CHECK_ID}`" in page
+
+
+def test_the_messages_in_the_help_table_are_the_real_ones() -> None:
+    sources = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py"))
+    code = re.sub(r'"\s+f?"', "", sources)  # join strings that are split over several lines
+    table = read("docs/usage.md").split("## When something goes wrong")[1]
+    messages = re.findall(r"^\| `([^`]+)` \|", table, re.M)
+    assert len(messages) >= 8
+    for message in messages:
+        assert re.split(r" '…'|: ErrImagePull", message)[0] in code, message
+
+
+def test_the_example_report_shows_what_the_readme_says() -> None:
+    report = Report.model_validate_json(read("docs/examples/report.json"))
+    failed = {result.scope for result in report.results if result.verdict is Verdict.FAILED}
+    assert failed == {"namespace/payments", "namespace/shop", "node/gpu-1"}
+    assert all(result.fix for result in report.results if result.verdict is Verdict.FAILED)

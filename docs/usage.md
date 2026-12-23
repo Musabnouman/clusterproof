@@ -1,0 +1,104 @@
+# Using ClusterProof
+
+## Install
+
+You need Python 3.12 or newer. ClusterProof is not on PyPI yet, so it is installed from GitHub.
+
+```shell
+pipx install git+https://github.com/Musabnouman/clusterproof
+clusterproof --version
+```
+
+With [uv](https://docs.astral.sh/uv/) you can try it without installing anything:
+
+```shell
+uvx --from git+https://github.com/Musabnouman/clusterproof clusterproof check
+```
+
+## Choose the cluster
+
+ClusterProof uses your kubeconfig, just like `kubectl`, and tests the current context. Look first if you are not sure which one that is:
+
+```shell
+kubectl config current-context
+```
+
+To test another one, name it: `clusterproof check --context my-other-cluster`. The first line of output always says which cluster is being tested.
+
+## Options of `check`
+
+| Option | What it does |
+|---|---|
+| `-n`, `--namespace NAME` | Test only this namespace. Repeat it for several. Without it, every namespace is tested except those starting with `kube-`. |
+| `--context NAME` | Use this kubeconfig context instead of the current one. |
+| `--kubeconfig FILE` | Use this kubeconfig file. |
+| `--canaries` | Also test Falco by running one small pod per node. Raises real alerts. |
+| `-o`, `--output FILE` | Also save the full report as JSON, with the exact commands for every fix. |
+| `--exit-code NUMBER` | End with this exit code if anything failed. |
+| `--image IMAGE` | The image named in the dry-run pods, for clusters that only accept certain registries. It is never downloaded. |
+| `--canary-image IMAGE` | The image the canary pods run. It needs `sh`, `nc`, `find` and `cat`. |
+
+Two more commands: `clusterproof show FILE` prints a saved report, and `clusterproof schema` prints a machine-readable description of the report format.
+
+## Fix, then test again
+
+The terminal shows what to fix. The exact commands are in the JSON report:
+
+```shell
+clusterproof check -o report.json
+```
+
+Look for `fix.snippet`. After a fix, run the check again. That matters: when two grants give the same access, for example, removing one is not enough, and only a second run shows it.
+
+## Use it in CI
+
+By default the exit code is 0 even when a check fails, so that a first look never breaks anything. In a pipeline, ask for a failure:
+
+```shell
+clusterproof check --output report.json --exit-code 1
+```
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The checks ran. |
+| the number you gave to `--exit-code` | The checks ran and at least one failed. |
+| 2 | The checks could not run: no connection, an unknown context, or a mistake in the command. |
+
+*Inconclusive* results do not fail the pipeline, so look at them too. The report describes your weak spots: do not publish it as a public build artifact.
+
+## The JSON report
+
+`docs/examples/report.json` is a complete example. The outer shape:
+
+| Field | Content |
+|---|---|
+| `schema_version` | `"1"`. It changes only if a field is renamed or removed. |
+| `tool_version`, `started_at`, `finished_at` | Which version ran, and when. |
+| `target` | The cluster: its context name, Kubernetes version and number of nodes. |
+| `results` | One entry per check and place. |
+
+Each result:
+
+| Field | Content |
+|---|---|
+| `check_id` | A stable name: `admission/privileged-pod`, `access/secret-read` or `detection/test-attacks`. |
+| `scope` | Where: `namespace/shop` or `node/worker-1`. |
+| `verdict` | `proven`, `failed`, `inconclusive` or `skipped`. |
+| `reason` | Why, in one or two sentences. |
+| `decided_by` | What allowed or refused it, if known: a policy or a role binding. |
+| `positive_control` | The control test and whether it passed. |
+| `evidence` | The cluster's own answers or alerts. |
+| `fix` | What to change (`summary`) and how (`snippet`). |
+
+## When something goes wrong
+
+| Message | What it means | What to do |
+|---|---|---|
+| `there is no context '…' in the kubeconfig` | The name is misspelled, or it is in another file. | `kubectl config get-contexts`, or add `--kubeconfig`. |
+| `the API server did not answer` | The cluster is off or unreachable. | Try `kubectl get nodes`. |
+| `this account may not list namespaces` | Your account has limited rights. | Name the namespaces: `-n shop -n web`. |
+| `Even the safe twin was refused` | Something refuses harmless pods too, so the test proves nothing. The reason follows. | A full quota: test another namespace. An image rule: use `--image` with an image your cluster accepts. |
+| `This account may not ask what other accounts can do` | Your account may not create `subjectaccessreviews`. | Use an account that may, or accept *inconclusive* for this check. |
+| `The API server says yes even to an unknown user` | Access control seems to be switched off. | Check that the cluster runs with RBAC. This is serious. |
+| `The test pod did not run on this node: ErrImagePull` | The node cannot download the canary image. | Use `--canary-image` with an image the node can reach. |
+| `No Falco pod anywhere logged a test attack` | Falco is blind everywhere, or it does not write alerts to its log. | Check that `stdout_output` is enabled in Falco's settings. |

@@ -1,109 +1,110 @@
 # ClusterProof
 
-Prove that your Kubernetes security controls actually work, not just that they are installed.
+**Find out whether your Kubernetes security really works, by testing it.**
 
-> **Status: early development.** Three checks work today, tested in a local lab: does your cluster really refuse privileged pods, can ordinary pods read Secrets they should not, and does Falco on every node really notice an attack? The roadmap below says what is planned next.
+Most security tools read your settings. ClusterProof runs small, harmless tests and watches how your cluster reacts. You get a report card: what works (with proof), what does not, and how to fix it.
 
-## Why
+![A ClusterProof report card. Privileged containers are refused in three namespaces but not in payments, where Pod Security only warns. Falco notices test attacks on two nodes but does not run on the GPU node. Pods in the shop namespace can read all Secrets in payroll. Each failure comes with a fix.](docs/images/report-card.svg)
 
-Security scanners report what a cluster is *configured* to do. They cannot see what actually *happens* when something dangerous is tried. Controls fail silently:
+*Real answers from our lab, put together in one report with friendlier names.*
 
-- a policy engine left in audit mode records a violation and lets it through;
-- a runtime detector is not scheduled on a node that carries a custom taint, while its DaemonSet still reports every desired pod as ready;
-- a NetworkPolicy exists, but the cluster's network plugin does not enforce it;
-- an alert fires, but the route that should deliver it is broken.
+## Why test, when everything is green?
 
-A broken alarm makes no noise, so from the outside it looks exactly like a quiet day.
+Because security tools fail quietly. All three of these happened in [our lab](research/01-lab-ground-truth/README.md):
 
-## Try it
-
-Python 3.12 or newer. Not on PyPI yet, so install from a copy of this repository:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python -m pip install .
-.\.venv\Scripts\clusterproof check                      # every namespace in your current kubectl context
-.\.venv\Scripts\clusterproof check -n shop -o report.json  # one namespace, plus the full report as JSON
-.\.venv\Scripts\clusterproof check --canaries           # also test Falco on every node (see below)
-```
-
-(On Linux or macOS: `.venv/bin/clusterproof`.) Example output from the lab (names changed, shortened):
-
-```
-ADMISSION
-  PROVEN  Privileged containers are refused (namespace/shop)
-          A privileged pod was refused, and its safe twin was allowed.
-          decided by: Kyverno policy no-privileged
-          control test passed: The same pod without 'privileged' is allowed
-  FAILED  Privileged containers are refused (namespace/payments)
-          A privileged pod would be created: Pod Security (baseline:latest) only warns here.
-          fix: Refuse them here with Pod Security, which is built into Kubernetes
-
-ACCESS
-  PROVEN  Ordinary pods cannot read Secrets (3 namespaces: payments, payroll, web)
-  FAILED  Ordinary pods cannot read Secrets (namespace/shop)
-          Any pod with this namespace's default account can read all Secrets in payroll.
-          decided by: RoleBinding shop-reads-payroll
-          fix: Remove the default account from RoleBinding shop-reads-payroll
-
-RUNTIME-DETECTION
-  PROVEN  Falco reports test attacks on this node (node/worker)
-          Falco on this node reported 2 of 2 test attacks.
-  FAILED  Falco reports test attacks on this node (node/gpu-1)
-          No Falco pod runs on this node, so nothing there is watched. Its taints keep Falco away: dedicated=gpu:NoSchedule.
-          fix: Let Falco run on every node: tolerate every taint
-```
-
-**Is it safe?** By default nothing is created and no Secret is read. For access, ClusterProof only asks the API server "may this account do that?", which needs permission to create `subjectaccessreviews`; without it, the answer is *inconclusive*. Test pods are sent as *dry runs*, so the API server judges them and answers, but stores nothing. Your account still needs permission to create pods, because Kubernetes authorises a dry run like the real thing, and the requests may show up in the cluster's audit log. For CI, `--exit-code 1` fails the job when any check fails.
-
-`--canaries` is different, because a detector can only be tested by giving it something to detect. It creates a temporary namespace and one small pod per node, which runs for a few seconds without root or any cluster permission, then deletes everything, even if the check fails. Each pod does two harmless things that Falco's default rules report (a netcat remote-shell signature aimed at itself, and a search for SSH keys in a folder that does not exist), so **real alerts reach whoever receives yours**, tagged `clusterproof-`. Tell them first.
-
-Every request it makes, and how that could be abused, is listed in [docs/threat-model.md](docs/threat-model.md). The JSON report describes your weak spots, so treat it as confidential.
-
-## What it will do
-
-ClusterProof runs harmless versions of attacks against each control and checks how the control reacts.
-
-| Control | Harmless test | Evidence it collects |
+| What happened | What it looked like | What was true |
 |---|---|---|
-| Admission (Pod Security, Kyverno) | a dangerous pod sent as a server-side dry run, so nothing is created | refused or allowed, and which policy decided |
-| Runtime detection (Falco) | a tagged, harmless action in a short-lived pod on every node | alert raised, alert delivered, and how long each took |
-| Network (NetworkPolicy) | a connection attempt between two test pods | blocked or allowed |
-| Access (RBAC) | an access review; nothing is executed | who is allowed, and which binding grants it |
+| Falco, the intrusion alarm, froze on one node | the pod was `1/1 Running` | nobody was watching that node |
+| Kyverno, the policy guard, was scaled to zero | no error anywhere | every policy was off, even the strictest |
+| Kyverno was upgraded by applying rendered files | the deployment succeeded | the old policies no longer blocked anything |
 
-It then prints a report card with a fix for every failure, and runs the test again to prove the fix worked.
+A broken alarm makes no noise. From the outside it looks exactly like a quiet day.
+
+## Quick start
+
+You need Python 3.12 or newer, [pipx](https://pipx.pypa.io/), and a cluster that `kubectl` can already reach.
+
+```shell
+pipx install git+https://github.com/Musabnouman/clusterproof
+clusterproof check
+```
+
+This tests the cluster `kubectl` currently points to and **changes nothing in it**. To also test Falco, which needs something to detect:
+
+```shell
+clusterproof check --canaries
+```
+
+No cluster at hand? Clone this repository and look at the example, or build the [practice lab](docs/lab.md) on your own machine:
+
+```shell
+clusterproof show docs/examples/report.json
+```
+
+More options, CI and the JSON report: [docs/usage.md](docs/usage.md).
+
+## What it tests
+
+| Question | How it finds out | Command |
+|---|---|---|
+| Does the cluster refuse privileged pods? | It asks the cluster to accept a dangerous pod and a safe twin, as a dry run. | `check` |
+| Can ordinary pods read Secrets? | It asks Kubernetes what each namespace's default account may do. No Secret is read. | `check` |
+| Does Falco notice an attack, on every node? | It runs one tiny pod per node that does two harmless things Falco should report. | `check --canaries` |
+
+Details, possible answers and what to do about them: [docs/checks.md](docs/checks.md).
+
+## Reading the results
+
+| Result | Meaning |
+|---|---|
+| **PROVEN** | It works. The test got the right reaction, and a control test showed that the test itself was sound. |
+| **FAILED** | It does not work. The report says why, and how to fix it. |
+| **INCONCLUSIVE** | No honest answer was possible, for example because even the harmless pod was refused. |
+| **SKIPPED** | There was nothing to test, for example because Falco is not installed. |
+
+ClusterProof never says *proven* or *failed* without a control test that passed. How that works: [docs/how-it-works.md](docs/how-it-works.md).
+
+## Is it safe to run?
+
+- **`check` changes nothing.** Its pods are dry runs: Kubernetes judges them and answers, but creates nothing.
+- **`check --canaries` runs one small pod per node** for a few seconds, without root or any permissions, in a temporary namespace that is deleted afterwards. Falco will raise **real alerts**, tagged `clusterproof-`. Tell whoever receives them first.
+- **The report lists your weak spots.** It stays on your machine; treat it as confidential.
+
+Every request ClusterProof makes, and how it could be abused: [docs/threat-model.md](docs/threat-model.md).
+
+## Limits
+
+- It is young. It has been tested in a local lab, not yet on cloud clusters.
+- Falco is the only intrusion detector it knows.
+- *Proven* means one specific test got the right reaction at that moment. It does not mean every attack is stopped.
+- It does not replace scanners such as [Trivy](https://github.com/aquasecurity/trivy) or [Kubescape](https://github.com/kubescape/kubescape). They find known weaknesses in images and settings; ClusterProof tells you whether your defences react.
+
+## Documentation
+
+| Read this | To |
+|---|---|
+| [Using ClusterProof](docs/usage.md) | install it, choose a cluster, use it in CI, read the JSON report, solve problems |
+| [The checks](docs/checks.md) | see what each check does and what its answers mean |
+| [How it works](docs/how-it-works.md) | understand the design and the reasons behind it |
+| [Threat model](docs/threat-model.md) | see everything it does to a cluster, and the risks |
+| [The lab](docs/lab.md) | build a practice cluster with real security tools |
+| [Lab results](research/01-lab-ground-truth/README.md) | see the experiments behind the design |
+| [Contributing](CONTRIBUTING.md) | set up the code, run the tests, add a check |
 
 ## Roadmap
 
-| Milestone | Done when | Status |
-|---|---|---|
-| Lab | a local three-node kind cluster, and ground-truth checks for each control written down | in progress: [lab](docs/lab.md) built; Pod Security, RBAC, NetworkPolicy, Falco and Kyverno checked ([results](research/01-lab-ground-truth/README.md)); alert delivery next |
-| v0.1 `check` | report card for admission, access and runtime detection | works in the lab: `clusterproof check` tests whether privileged pods are refused, names the control that decided (Pod Security, Kyverno or Kubernetes' own policies) and gives a fix; asks whether each namespace's default account can read Secrets, and names the grant if it can; `--canaries` tests whether Falco on every node notices an attack. Tested in the lab against a frozen, crashing, muted and missing Falco |
-| Goes public | 3 to 5 checks work; name and license chosen; a security policy and a quick start | next: three checks work |
-| v0.2 | alert delivery and timing, and network checks | planned |
-| v0.3 `watch` | runs inside the cluster on a schedule; metrics, and an alert when a control breaks | planned |
-| v0.4 `ci` | a GitHub Action that tests a policy change in a throwaway cluster before merge | planned |
-| v0.5 dashboard | web UI: history of every check and the evidence behind each verdict | planned |
-| v1.0 | benchmark of silent control failures against existing tools, and a write-up | planned |
+- [x] Three checks: privileged pods, access to Secrets, Falco on every node
+- [ ] Does an alert reach the people it is meant for, and how fast?
+- [ ] Do network policies really block traffic?
+- [ ] `watch`: run inside the cluster on a schedule and warn when a protection breaks
+- [ ] `ci`: test a policy change in a throwaway cluster before it is merged
+- [ ] A web dashboard with the history of every check
+- [ ] A benchmark: which tools notice when a protection silently stops?
 
-## Development
+## Security
 
-Needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). From the repo folder (PowerShell):
-
-```powershell
-uv venv --python 3.12
-uv pip install --require-hashes -r requirements-dev.txt
-uv pip install --no-deps --no-build-isolation -e .
-.\.venv\Scripts\clusterproof --version
-.\.venv\Scripts\ruff check . ; .\.venv\Scripts\ruff format --check . ; .\.venv\Scripts\python -m pytest
-```
-
-Every dependency is pinned with its hash in `requirements-dev.txt`. To change one, edit `pyproject.toml` and regenerate the file:
-
-```powershell
-uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 --extra dev -o requirements-dev.txt
-```
+Please report vulnerabilities privately: [SECURITY.md](SECURITY.md).
 
 ## License
 
-To be decided before the first public release.
+[Apache License 2.0](LICENSE).

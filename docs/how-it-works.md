@@ -1,0 +1,56 @@
+# How it works
+
+## The idea
+
+A scanner asks: *is the smoke detector installed?* ClusterProof presses the test button and listens.
+
+That is harder than it sounds, because a test can be broken too. If you press the button and hear nothing, is the detector dead, or did you press the wrong button? So every test comes with a **control test**: something whose outcome is known in advance.
+
+| Check | The test | The control test |
+|---|---|---|
+| Privileged pods | a dangerous pod should be refused | the same pod, made safe, should be allowed |
+| Access to Secrets | the default account should get "no" | admins should get "yes", an unknown user "no" |
+| Falco | two test attacks should raise alerts | an ordinary action should raise none |
+
+If the control test fails, ClusterProof does not guess. The answer is *inconclusive*. This rule is built into the report format itself (`model.py`): a result that says *proven* or *failed* without a passed control test cannot be created, so no check can forget it.
+
+We learned this the hard way. While building the lab, two of our own tests were broken and looked exactly like a working and a failing security tool. Only the control tests exposed them. The [lab results](../research/01-lab-ground-truth/README.md) tell the story.
+
+## What happens during a check
+
+```mermaid
+flowchart TD
+    A["clusterproof check"] --> B["The check sends its test and its control test"]
+    B --> C["The cluster answers: allowed, refused, or an alert"]
+    C --> D{"Did the control test pass?"}
+    D -- no --> E["INCONCLUSIVE"]
+    D -- yes --> F{"Did the protection react?"}
+    F -- yes --> G["PROVEN, and what reacted"]
+    F -- no --> H["FAILED, and how to fix it"]
+```
+
+## The code
+
+| File in `src/clusterproof` | Job |
+|---|---|
+| `cli.py` | the commands and their options |
+| `cluster.py` | the only file that talks to Kubernetes |
+| `checks/admission.py`, `access.py`, `detection.py` | one file per check |
+| `model.py` | the report format, and the control-test rule |
+| `render.py` | prints the report card |
+
+Each check has two halves. `check()` collects answers from the cluster. `interpret()` turns those answers into a result, and needs no cluster. That is why most tests run in seconds: they replay answers that were recorded from real clusters.
+
+## Decisions, and why
+
+**Dry runs instead of real attacks.** A dry run passes through the same policies as a real request, so the answer is just as true, and nothing is left behind.
+
+**Read the message, not the error number.** When a pod is refused, Pod Security answers with HTTP code 403, Kyverno with 400, and Kubernetes' own policies with 422, which normally means "malformed request". Judging by the number would have called a working policy a broken test.
+
+**Ask Kubernetes instead of reading its rules.** Access could be worked out from roles and bindings, but some clusters use other systems as well. Asking "may this account do that?" gives the answer that really counts.
+
+**Falco must hear it on the same node.** See [the checks](checks.md#does-falco-notice-an-attack-on-every-node).
+
+**The canary pods get no privileges.** They run without root, without a service account token, and under the strictest Pod Security level. They act on their own when they start, so ClusterProof never needs the right to run commands inside pods.
+
+**Text from the cluster is not trusted.** A policy's message can contain hidden terminal codes that erase lines on your screen. ClusterProof removes them before printing.

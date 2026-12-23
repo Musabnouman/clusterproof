@@ -1,0 +1,61 @@
+# Contributing
+
+Bug reports, questions and ideas are welcome as GitHub issues. For security problems, please follow [SECURITY.md](SECURITY.md) instead.
+
+## Set up
+
+You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). In a clone of this repository:
+
+```shell
+uv venv --python 3.12
+uv pip install --require-hashes -r requirements-dev.txt
+uv pip install --no-deps --no-build-isolation -e .
+```
+
+Then run the style check and the tests. Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\ruff check .
+.\.venv\Scripts\ruff format --check .
+.\.venv\Scripts\python -m pytest
+```
+
+Linux and macOS:
+
+```shell
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+.venv/bin/python -m pytest
+```
+
+These tests need no cluster and take a few seconds. The same commands run on GitHub for every pull request.
+
+## Test against a real cluster
+
+Some tests need the [lab](docs/lab.md). They freeze, break and remove Falco on purpose, so they only ever talk to the lab cluster, and only when you ask for it:
+
+```powershell
+$env:CLUSTERPROOF_LAB = "1"
+.\.venv\Scripts\python -m pytest tests/integration
+```
+
+## Add a check
+
+1. **Find the question.** One sentence a person would ask, such as "can ordinary pods read Secrets?".
+2. **Try it by hand in the lab first**, both with the protection working and with it broken. Write down the cluster's exact answers.
+3. **Choose the control test.** What shows that your test itself works? Without a good answer, the check is not ready.
+4. **Write `src/clusterproof/checks/<name>.py`** with a `check()` that asks the cluster and an `interpret()` that turns the answers into a result. Requests to Kubernetes belong in `cluster.py`.
+5. **Every *failed* result needs a fix**, and every printed fix must have been run. Commands must work in both Bash and PowerShell.
+6. **Add tests**: `interpret()` with recorded answers, and a lab test with a known outcome. Break your rule on purpose once, to see the test fail.
+7. **Describe it** in [docs/checks.md](docs/checks.md). If it asks a cluster for anything new, add that to [docs/threat-model.md](docs/threat-model.md).
+
+## Good to know
+
+- Recorded answers must not contain real names, addresses or tokens.
+- To change a dependency, edit `pyproject.toml`, then regenerate the locked list:
+
+  ```shell
+  uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 --extra dev -o requirements-dev.txt
+  ```
+
+- If you change how reports are printed, redraw the picture in the README: `python docs/examples/make_card.py`.

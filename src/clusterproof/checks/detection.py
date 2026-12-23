@@ -253,19 +253,37 @@ def _problem(pod: dict | None) -> str | None:
     return f"it ended as {status.get('phase', 'unknown')}"
 
 
-def check(cluster: Cluster, image: str = IMAGE) -> list[CheckResult]:
-    """Run one canary per node, read every Falco's log, clean up, and judge each node."""
-    falco = _live_by_node(cluster.pods(SELECTOR))
+def without_nodes(verdict: Verdict, reason: str) -> CheckResult:
+    """A result for the whole cluster, when no single node could be tested."""
+    return CheckResult(
+        check_id=CHECK_ID,
+        title=TITLE,
+        control=Control.RUNTIME_DETECTION,
+        verdict=verdict,
+        reason=reason,
+    )
+
+
+def _find_falco(cluster: Cluster) -> dict[str, dict]:
+    from clusterproof.cluster import ClusterError
+
+    try:
+        pods = cluster.pods(SELECTOR)
+    except ClusterError:  # a limited account may not see every pod; look where Falco usually lives
+        pods = cluster.pods(SELECTOR, namespace="falco")
+    return _live_by_node(pods)
+
+
+def check(cluster: Cluster, image: str = IMAGE, namespace: str | None = None) -> list[CheckResult]:
+    """Run one canary per node, read every Falco's log, clean up, and judge each node.
+
+    The canaries run in a temporary namespace, or in `namespace` if one is given. That one must
+    exist, and only the canaries are removed from it.
+    """
+    falco = _find_falco(cluster)
     if not falco:
-        return [
-            CheckResult(
-                check_id=CHECK_ID,
-                title=TITLE,
-                control=Control.RUNTIME_DETECTION,
-                verdict=Verdict.SKIPPED,
-                reason=f"No Falco pods found (looked for the label {SELECTOR}).",
-            )
-        ]
+        reason = f"No Falco pods found (looked for the label {SELECTOR})."
+        return [without_nodes(Verdict.SKIPPED, reason)]
     nodes = cluster.nodes()
     run = f"clusterproof-{secrets.token_hex(4)}"
     tags = {node.name: f"{run}-{index}" for index, node in enumerate(nodes)}
@@ -273,28 +291,27 @@ def check(cluster: Cluster, image: str = IMAGE) -> list[CheckResult]:
         "app.kubernetes.io/managed-by": "clusterproof",
         "pod-security.kubernetes.io/enforce": "restricted",  # the strictest level, for our pods too
     }
-    created = cluster.create_namespace(run, labels)
-    if not created.allowed:
-        return [
-            CheckResult(
-                check_id=CHECK_ID,
-                title=TITLE,
-                control=Control.RUNTIME_DETECTION,
-                verdict=Verdict.INCONCLUSIVE,
-                reason=f"The temporary namespace was refused: {why_twin_refused(created.message)}.",
-            )
-        ]
+    home = namespace or run
+    if not namespace:
+        created = cluster.create_namespace(run, labels)
+        if not created.allowed:
+            reason = f"The temporary namespace was refused: {why_twin_refused(created.message)}."
+            return [without_nodes(Verdict.INCONCLUSIVE, reason)]
     started = time.monotonic()
     try:
         refused = {}
         for node in nodes:
-            reply = cluster.create_pod(run, canary(tags[node.name], node.name, image))
+            reply = cluster.create_pod(home, canary(tags[node.name], node.name, image))
             if not reply.allowed:
                 refused[node.name] = why_twin_refused(reply.message)
-        pods = _wait_for_canaries(cluster, run, len(nodes) - len(refused))
+        pods = _wait_for_canaries(cluster, home, run, len(nodes) - len(refused))
         logs = _listen(cluster, falco, tags, started)
     finally:
-        cluster.delete_namespace(run)
+        if namespace:
+            for tag in tags.values():
+                cluster.delete_pod(namespace, tag)
+        else:
+            cluster.delete_namespace(run)
 
     attacks = [f"{tag}-{name}" for tag in tags.values() for name in ATTACKS]
     results = []
@@ -320,11 +337,14 @@ def check(cluster: Cluster, image: str = IMAGE) -> list[CheckResult]:
     return results
 
 
-def _wait_for_canaries(cluster: Cluster, namespace: str, expected: int) -> dict[str, dict]:
-    """The canary pods by name, once all have ended or time is up."""
+def _wait_for_canaries(
+    cluster: Cluster, namespace: str, run: str, expected: int
+) -> dict[str, dict]:
+    """This run's canary pods by name, once all have ended or time is up."""
     deadline = time.monotonic() + RUN_LIMIT
     while True:
-        pods = {pod["metadata"]["name"]: pod for pod in cluster.pods(namespace=namespace)}
+        found = {pod["metadata"]["name"]: pod for pod in cluster.pods(namespace=namespace)}
+        pods = {name: pod for name, pod in found.items() if name.startswith(f"{run}-")}
         ended = [p for p in pods.values() if p["status"].get("phase") in ("Succeeded", "Failed")]
         if len(ended) >= expected or time.monotonic() > deadline:
             return pods

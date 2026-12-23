@@ -201,6 +201,9 @@ class Cluster:
         """Really create this pod."""
         return self._create(f"/api/v1/namespaces/{namespace}/pods", manifest, dry_run=False)
 
+    def delete_pod(self, namespace: str, name: str) -> None:
+        self._request("DELETE", f"/api/v1/namespaces/{namespace}/pods/{name}")
+
     def pod_log(self, namespace: str, pod: str, container: str, since: int) -> str | None:
         """The container's log of the last `since` seconds, or None if it may not be read."""
         path = f"/api/v1/namespaces/{namespace}/pods/{pod}/log"

@@ -7,7 +7,7 @@ import pytest
 
 from clusterproof.checks import detection
 from clusterproof.checks.detection import ATTACKS, Observation, canary, interpret
-from clusterproof.cluster import Node, Reply
+from clusterproof.cluster import ClusterError, Node, Reply
 from clusterproof.model import Verdict
 
 # A real alert line from Falco 0.45.2 with its default text output, recorded in the lab.
@@ -130,6 +130,9 @@ class FakeCluster:
     def delete_namespace(self, name: str) -> None:
         self.deleted.append(name)
 
+    def delete_pod(self, namespace: str, name: str) -> None:
+        self.deleted.append(f"{namespace}/{name}")
+
 
 class Clock:
     """Stands in for the time module: sleeping moves it forward at once."""
@@ -212,3 +215,31 @@ def test_a_refused_canary_proves_nothing(monkeypatch) -> None:
     for result in detection.check(SharedKernel()):
         assert result.verdict is Verdict.INCONCLUSIVE
         assert "quota" in result.reason
+
+
+def test_in_a_given_namespace_only_the_canaries_are_removed(monkeypatch) -> None:
+    cluster = FakeCluster()
+
+    def refuse(*args):
+        raise AssertionError("the given namespace must be left alone")
+
+    monkeypatch.setattr(cluster, "create_namespace", refuse)
+    monkeypatch.setattr(cluster, "delete_namespace", refuse)
+    results = {r.scope: r.verdict for r in detection.check(cluster, namespace="clusterproof")}
+    assert results == {"node/one": Verdict.PROVEN, "node/two": Verdict.FAILED}
+    names = [manifest["metadata"]["name"] for manifest in cluster.created]
+    assert sorted(cluster.deleted) == sorted(f"clusterproof/{name}" for name in names)
+
+
+def test_a_limited_account_still_finds_falco_in_its_usual_namespace(monkeypatch) -> None:
+    cluster = FakeCluster()
+    everything = cluster.pods
+
+    def limited(selector: str = "", namespace: str | None = None) -> list[dict]:
+        if namespace is None:
+            raise ClusterError("this account may not list pods")
+        assert not selector or namespace == "falco"
+        return everything(selector, namespace)
+
+    monkeypatch.setattr(cluster, "pods", limited)
+    assert detection.check(cluster)[0].verdict is Verdict.PROVEN

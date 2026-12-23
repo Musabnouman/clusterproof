@@ -91,6 +91,10 @@ def check(
     canary_image: Annotated[
         str, typer.Option(help="Image for those pods; it needs sh, nc, find and cat.")
     ] = detection.IMAGE,
+    canary_namespace: Annotated[
+        str | None,
+        typer.Option(help="Run those pods in this existing namespace, not in a temporary one."),
+    ] = None,
     output: Annotated[
         Path | None, typer.Option("--output", "-o", help="Also save the full report as JSON.")
     ] = None,
@@ -123,7 +127,10 @@ def check(
                 lambda n: access.check(cluster, n, access.others_for(n, chosen), sure), chosen
             )
         if canaries:
-            results += detection.check(cluster, canary_image)
+            try:
+                results += detection.check(cluster, canary_image, canary_namespace)
+            except ClusterError as error:  # keep what the other checks found
+                results.append(detection.without_nodes(Verdict.INCONCLUSIVE, f"{error}."))
     except ClusterError as error:
         typer.echo(f"Could not test the cluster: {clean(str(error))}.", err=True)
         raise typer.Exit(code=2) from None

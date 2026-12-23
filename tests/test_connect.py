@@ -1,4 +1,4 @@
-"""Which cluster and account `Cluster.connect` picks."""
+"""Which cluster and account `Cluster.connect` picks, and whether a namespace is really there."""
 
 import pytest
 
@@ -50,3 +50,19 @@ def test_outside_a_pod_a_missing_kubeconfig_is_an_error(in_a_pod, monkeypatch) -
     monkeypatch.delenv("KUBERNETES_SERVICE_HOST")
     with pytest.raises(ClusterError, match="kubeconfig"):
         Cluster.connect()
+
+
+@pytest.mark.parametrize(("status", "there"), [(200, True), (404, False)])
+def test_a_single_namespace_can_be_looked_up(status: int, there: bool, monkeypatch) -> None:
+    asked = []
+    monkeypatch.setattr(
+        Cluster, "_request", lambda self, method, path: asked.append(path) or (status, None, {})
+    )
+    assert Cluster(None, "prod").exists("shop/../pods") is there
+    assert asked == ["/api/v1/namespaces/shop%2F..%2Fpods"]  # a name never becomes another address
+
+
+def test_not_being_allowed_to_look_is_not_an_answer(monkeypatch) -> None:
+    monkeypatch.setattr(Cluster, "_request", lambda self, method, path: (403, None, {}))
+    with pytest.raises(ClusterError, match="may not see whether the namespace 'shop' exists"):
+        Cluster(None, "prod").exists("shop")

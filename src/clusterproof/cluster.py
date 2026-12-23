@@ -14,6 +14,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 from kubernetes import config
 from kubernetes.client.api_client import ApiClient
@@ -153,6 +154,16 @@ class Cluster:
                 "this account may not list namespaces; name the ones to test with --namespace"
             )
         return sorted(item["metadata"]["name"] for item in answer["items"])
+
+    def exists(self, namespace: str) -> bool:
+        """For accounts that may not list namespaces. Raises ClusterError if it cannot be known."""
+        status, _, _ = self._request("GET", f"/api/v1/namespaces/{quote(namespace, safe='')}")
+        if status not in (200, 404):
+            raise ClusterError(
+                f"this account may not see whether the namespace '{namespace}' exists; "
+                "it needs the right to get or list namespaces"
+            )
+        return status == 200
 
     def dry_run_pod(self, namespace: str, manifest: dict) -> Reply:
         """Ask the API server to create this pod without storing it."""

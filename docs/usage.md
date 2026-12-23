@@ -145,6 +145,7 @@ Each result:
 |---|---|---|
 | `there is no context '…' in the kubeconfig` | The name is misspelled, or it is in another file. | `kubectl config get-contexts`, or add `--kubeconfig`. |
 | `the API server did not answer` | The cluster is off or unreachable. | Try `kubectl get nodes`. |
+| `there is no namespace` | The name is misspelled, or this is the wrong cluster. Nothing was tested. | Look at `kubectl get namespaces`. |
 | `this account may not list namespaces` | Your account has limited rights. | Name the namespaces: `-n shop -n web`. |
 | `Even the safe twin was refused` | Something refuses harmless pods too, so the test proves nothing. The reason follows. | A full quota: test another namespace. An image rule: use `--image` with an image your cluster accepts. |
 | `This account may not ask what other accounts can do` | Your account may not create `subjectaccessreviews`. | Use an account that may, or accept *inconclusive* for this check. |

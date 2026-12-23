@@ -120,6 +120,35 @@ def test_check_can_fail_a_ci_job(fake_cluster) -> None:
     assert runner.invoke(app, ["check", "-n", "shop", "--exit-code", "3"]).exit_code == 0
 
 
+def test_a_misspelled_namespace_is_an_error_and_never_proven(fake_cluster, tmp_path) -> None:
+    out = tmp_path / "report.json"
+    result = runner.invoke(app, ["check", "-n", "default", "-n", "shpo", "--output", str(out)])
+    assert result.exit_code == 2
+    assert "there is no namespace 'shpo' (did you mean 'shop'?)." in result.output
+    assert "PROVEN" not in result.output
+    assert not out.exists()
+
+
+def test_a_namespace_named_twice_is_tested_once(fake_cluster) -> None:
+    result = runner.invoke(app, ["check", "-n", "shop", "-n", "shop"])
+    assert "8 of 8 proven" in result.output
+
+
+def test_without_the_right_to_list_namespaces_each_one_is_looked_up(
+    fake_cluster, monkeypatch
+) -> None:
+    def forbidden(self) -> list[str]:
+        raise ClusterError("this account may not list namespaces")
+
+    monkeypatch.setattr(FakeCluster, "namespaces", forbidden)
+    monkeypatch.setattr(FakeCluster, "exists", lambda self, name: name == "shop", raising=False)
+    assert runner.invoke(app, ["check"]).exit_code == 2
+    assert "8 of 8 proven" in runner.invoke(app, ["check", "-n", "shop"]).output
+    typo = runner.invoke(app, ["check", "-n", "shpo"])
+    assert typo.exit_code == 2
+    assert "there is no namespace 'shpo'" in typo.output
+
+
 def test_with_a_baseline_only_what_got_worse_counts(fake_cluster, tmp_path) -> None:
     accepted = tmp_path / "accepted.json"
     compared = ["check", "--baseline", str(accepted), "--exit-code", "3"]

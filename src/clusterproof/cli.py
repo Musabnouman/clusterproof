@@ -6,9 +6,10 @@ import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from difflib import get_close_matches
 from itertools import chain
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import typer
 from pydantic import ValidationError
@@ -19,6 +20,9 @@ from clusterproof.checks import access, admission, camp, delivery, detection, ne
 from clusterproof.compare import worse
 from clusterproof.model import Report, Target, Verdict
 from clusterproof.render import clean, render
+
+if TYPE_CHECKING:  # loading the Kubernetes client takes a moment, so only `check` does it
+    from clusterproof.cluster import Cluster
 
 app = typer.Typer(
     help="Prove that your Kubernetes security controls actually work.",
@@ -170,7 +174,7 @@ def check(
             kubernetes_version=cluster.version(),
             nodes=cluster.node_count(),
         )
-        chosen = namespace or [n for n in cluster.namespaces() if not n.startswith("kube-")]
+        chosen = _choose(cluster, namespace)
         with ThreadPoolExecutor(max_workers=8) as pool:
             admitted = pool.map(lambda n: admission.check(cluster, n, image), chosen)
             sure = access.controls(cluster)
@@ -214,6 +218,27 @@ def check(
         raise typer.Exit(code=2)  # a warning that got lost must not go unnoticed
     if exit_code and bad:
         raise typer.Exit(code=exit_code)
+
+
+def _choose(cluster: "Cluster", wanted: list[str] | None) -> list[str]:
+    """The namespaces to test. A misspelled name must stop the run: nobody has any rights in a place
+    that does not exist, so the access checks would call it safe."""
+    from clusterproof.cluster import ClusterError
+
+    try:
+        there = cluster.namespaces()
+    except ClusterError:
+        if not wanted:
+            raise
+        there = [name for name in wanted if cluster.exists(name)]
+    if not wanted:
+        return [name for name in there if not name.startswith("kube-")]
+    for name in wanted:
+        if name not in there:
+            close = get_close_matches(name, there, 1)
+            hint = f" (did you mean '{close[0]}'?)" if close else ""
+            raise ClusterError(f"there is no namespace '{name}'{hint}")
+    return list(dict.fromkeys(wanted))
 
 
 @app.command()

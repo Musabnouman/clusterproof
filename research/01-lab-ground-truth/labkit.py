@@ -1,5 +1,4 @@
 """Small helpers shared by the ground-truth scripts. Standard library only."""
-
 import os
 import subprocess
 from pathlib import Path
@@ -20,9 +19,7 @@ def kubectl(*args, stdin=None):
     """Run kubectl against the lab cluster. Returns (exit code, stdout, stderr)."""
     result = subprocess.run(
         ["kubectl", "--kubeconfig", KUBECONFIG, *args],
-        input=stdin,
-        capture_output=True,
-        text=True,
+        input=stdin, capture_output=True, text=True,
     )
     return result.returncode, result.stdout, result.stderr
 

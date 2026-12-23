@@ -72,4 +72,3 @@ select = ["E", "F", "I", "B", "UP", "S"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]  # pytest checks results with assert, which is fine in tests
 "tests/integration/**" = ["S101", "S603", "S607"]  # they run kubectl, helm and docker
-"research/**" = ["S603", "S607"]  # these scripts do too

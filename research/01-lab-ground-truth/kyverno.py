@@ -78,15 +78,8 @@ spec:
 
 def dry_run(setting, privileged):
     """Send the pod to the setting's namespace as a dry run. Returns (verdict, reply text)."""
-    code, out, err = kubectl(
-        "create",
-        "--dry-run=server",
-        "-n",
-        ns(setting),
-        "-f",
-        "-",
-        stdin=POD % str(privileged).lower(),
-    )
+    code, out, err = kubectl("create", "--dry-run=server", "-n", ns(setting), "-f", "-",
+                             stdin=POD % str(privileged).lower())
     return ("refused" if code else "allowed"), (out + err).strip()
 
 
@@ -139,186 +132,92 @@ def scale_admission(replicas):
     if replicas:
         kubectl("rollout", "status", *ADMISSION, "--timeout=180s")
     else:
-        kubectl(
-            "-n",
-            "kyverno",
-            "wait",
-            "--for=delete",
-            "pod",
-            "--timeout=120s",
-            "-l",
-            "app.kubernetes.io/component=admission-controller",
-        )
+        kubectl("-n", "kyverno", "wait", "--for=delete", "pod", "--timeout=120s",
+                "-l", "app.kubernetes.io/component=admission-controller")
     return round(time.monotonic() - start, 1)
 
 
 def main():
     settings = [*SETTINGS, NO_POLICY]
-    kubectl(
-        "apply",
-        "-f",
-        "-",
-        stdin="".join(
-            f"\napiVersion: v1\nkind: Namespace\nmetadata: {{name: {ns(s)}}}\n---" for s in settings
-        ),
-    )
+    kubectl("apply", "-f", "-", stdin="".join(
+        f"\napiVersion: v1\nkind: Namespace\nmetadata: {{name: {ns(s)}}}\n---" for s in settings))
     results = []
     with ThreadPoolExecutor(max_workers=6) as pool:
         try:
             print("== Legacy policy type")
             code, _, err = kubectl("apply", "-f", "-", stdin=LEGACY)
             print("   ", err.strip().splitlines()[-1][:200])
-            results.append(
-                check(
-                    "K1 Kyverno 1.20 refuses a legacy ClusterPolicy",
-                    code != 0 and "removed execution of legacy" in err,
-                    True,
-                )
-            )
+            results.append(check("K1 Kyverno 1.20 refuses a legacy ClusterPolicy",
+                                 code != 0 and "removed execution of legacy" in err, True))
 
             print("== ValidatingPolicy: what a dry run shows per setting")
             kubectl("apply", "-f", "-", stdin="".join(policy(s) for s in SETTINGS))
             loud = [s for s in SETTINGS if s != "audit"]  # settings whose reply names the policy
-            took = until(
-                lambda: all(
-                    list(pool.map(lambda s: f"Policy {ns(s)} failed" in dry_run(s, True)[1], loud))
-                ),
-                40,
-            )
+            took = until(lambda: all(list(pool.map(
+                lambda s: f"Policy {ns(s)} failed" in dry_run(s, True)[1], loud))), 40)
             print(f"    all loud settings active after {took} s")
             real_pod = (POD % "true").replace("gt-pod", "gt-real")  # not a dry run, so its own name
             kubectl("create", "-n", ns("audit"), "-f", "-", stdin=real_pod)
             report_started = time.monotonic()
-            privileged = dict(
-                zip(settings, pool.map(lambda s: dry_run(s, True), settings), strict=True)
-            )
-            twins = dict(
-                zip(settings, pool.map(lambda s: dry_run(s, False), settings), strict=True)
-            )
-            expected = {
-                "default": "refused",
-                "warn": "allowed",
-                "audit": "allowed",
-                "deny": "refused",
-                "ignore": "refused",
-                NO_POLICY: "allowed",
-            }
-            results.append(
-                check(
-                    "K2 privileged pod, verdict per setting",
-                    {s: v for s, (v, _) in privileged.items()},
-                    expected,
-                )
-            )
-            results.append(
-                check(
-                    "K2 reply names the policy, per setting",
-                    {s: f"Policy {ns(s)} failed" in t for s, (_, t) in privileged.items()},
-                    {
-                        "default": True,
-                        "warn": True,
-                        "audit": False,
-                        "deny": True,
-                        "ignore": True,
-                        NO_POLICY: False,
-                    },
-                )
-            )
-            results.append(
-                check(
-                    "K2 positive control: the twin is allowed everywhere",
-                    {v for v, _ in twins.values()},
-                    {"allowed"},
-                )
-            )
+            privileged = dict(zip(settings, pool.map(lambda s: dry_run(s, True), settings), strict=True))
+            twins = dict(zip(settings, pool.map(lambda s: dry_run(s, False), settings), strict=True))
+            expected = {"default": "refused", "warn": "allowed", "audit": "allowed", "deny": "refused",
+                        "ignore": "refused", NO_POLICY: "allowed"}
+            results.append(check("K2 privileged pod, verdict per setting",
+                                 {s: v for s, (v, _) in privileged.items()}, expected))
+            results.append(check("K2 reply names the policy, per setting",
+                                 {s: f"Policy {ns(s)} failed" in t for s, (_, t) in privileged.items()},
+                                 {"default": True, "warn": True, "audit": False, "deny": True,
+                                  "ignore": True, NO_POLICY: False}))
+            results.append(check("K2 positive control: the twin is allowed everywhere",
+                                 {v for v, _ in twins.values()}, {"allowed"}))
             print("    refusal:", privileged["default"][1].splitlines()[-1][-150:])
 
-            _, out, _ = kubectl(
-                "get", "validatingwebhookconfiguration", WEBHOOK_CONFIG, "-o", "json"
-            )
+            _, out, _ = kubectl("get", "validatingwebhookconfiguration", WEBHOOK_CONFIG, "-o", "json")
             scopes = {
-                w.get("namespaceSelector", {})
-                .get("matchLabels", {})
-                .get("kubernetes.io/metadata.name")
-                for w in json.loads(out)["webhooks"]
-                if w["name"].startswith("vpol.")
+                w.get("namespaceSelector", {}).get("matchLabels", {}).get("kubernetes.io/metadata.name")
+                for w in json.loads(out)["webhooks"] if w["name"].startswith("vpol.")
             }
-            results.append(
-                check(
-                    "K3 each policy's webhook covers only that policy's namespace",
-                    scopes,
-                    {ns(s) for s in SETTINGS},
-                )
-            )
+            results.append(check("K3 each policy's webhook covers only that policy's namespace",
+                                 scopes, {ns(s) for s in SETTINGS}))
 
-            waited = until(
-                lambda: "fail" in audit_results("ephemeralreports.reports.kyverno.io"), 15
-            )
+            waited = until(lambda: "fail" in audit_results("ephemeralreports.reports.kyverno.io"), 15)
             print(f"    Audit: intermediate report 'fail' {waited} s after the pod was created")
-            results.append(
-                check(
-                    "K4 Audit left a trace: an intermediate report saying 'fail'",
-                    waited is not None,
-                    True,
-                )
-            )
+            results.append(check("K4 Audit left a trace: an intermediate report saying 'fail'",
+                                 waited is not None, True))
 
             print("== Outage 1: evicted, no node will take Kyverno")
             nodes = kubectl("get", "nodes", "-o", "name")[1].split()
             kubectl("cordon", *nodes)
             started = time.monotonic()
-            kubectl(
-                "-n",
-                "kyverno",
-                "delete",
-                "pod",
-                "-l",
-                "app.kubernetes.io/component=admission-controller",
-                "--wait=true",
-            )
+            kubectl("-n", "kyverno", "delete", "pod", "-l",
+                    "app.kubernetes.io/component=admission-controller", "--wait=true")
             time.sleep(2)
-            print(
-                f"    gone after {round(time.monotonic() - started - 2, 1)} s;"
-                f" webhook configurations left: {kyverno_webhooks()}"
-            )
+            print(f"    gone after {round(time.monotonic() - started - 2, 1)} s;"
+                  f" webhook configurations left: {kyverno_webhooks()}")
             results.append(check("K5 the webhooks stay registered", kyverno_webhooks() > 0, True))
-            results.append(
-                check(
-                    "K5 verdicts: Fail refuses even the safe twin; Ignore admits the "
-                    "privileged pod; no policy unaffected",
-                    during_outage(pool),
-                    {"default": "refused", "ignore": "allowed", NO_POLICY: "allowed"},
-                )
-            )
+            results.append(check("K5 verdicts: Fail refuses even the safe twin; Ignore admits the "
+                                 "privileged pod; no policy unaffected", during_outage(pool),
+                                 {"default": "refused", "ignore": "allowed", NO_POLICY: "allowed"}))
             kubectl("uncordon", *nodes)
             wait_ready(started)
 
             final = audit_results("policyreports.wgpolicyk8s.io")
-            print(
-                f"    final PolicyReport {round(time.monotonic() - report_started)} s after the pod"
-                f" was created: {final or 'not written yet'} (information only: its delay varies)"
-            )
+            print(f"    final PolicyReport {round(time.monotonic() - report_started)} s after the pod"
+                  f" was created: {final or 'not written yet'} (information only: its delay varies)")
 
             print("== Outage 2: the admission controller is scaled to zero")
             started = time.monotonic()
-            print(
-                f"    gone after {scale_admission(0)} s; webhook configurations left:"
-                f" {kyverno_webhooks()}"
-            )
+            print(f"    gone after {scale_admission(0)} s; webhook configurations left:"
+                  f" {kyverno_webhooks()}")
             results.append(check("K6 Kyverno deleted its own webhooks", kyverno_webhooks(), 0))
-            results.append(
-                check(
-                    "K6 verdicts: every policy is off, even Fail, with no error",
-                    during_outage(pool),
-                    {"default": "allowed", "ignore": "allowed", NO_POLICY: "allowed"},
-                )
-            )
+            results.append(check("K6 verdicts: every policy is off, even Fail, with no error",
+                                 during_outage(pool),
+                                 {"default": "allowed", "ignore": "allowed", NO_POLICY: "allowed"}))
             kubectl("scale", *ADMISSION, "--replicas=1")
             wait_ready(started)
             recovered = until(lambda: dry_run("default", True)[0] == "refused", 30)
-            results.append(
-                check("K7 Kyverno back: privileged refused again", recovered is not None, True)
-            )
+            results.append(check("K7 Kyverno back: privileged refused again", recovered is not None, True))
         finally:
             kubectl("uncordon", *kubectl("get", "nodes", "-o", "name")[1].split())
             kubectl("scale", *ADMISSION, "--replicas=1")

@@ -32,7 +32,7 @@ To test another one, name it: `clusterproof check --context my-other-cluster`. T
 | `-n`, `--namespace NAME` | Test only this namespace. Repeat it for several. Without it, every namespace is tested except those starting with `kube-`. |
 | `--context NAME` | Use this kubeconfig context instead of the current one. |
 | `--kubeconfig FILE` | Use this kubeconfig file. |
-| `--canaries` | Also test Falco, whether its alerts arrive, and network policies, by running a few small pods per node. Raises real alerts. |
+| `--canaries` | Also test Falco, whether its alerts arrive, and network policies, by running a few small pods per node. Raises real alerts, one of them with the priority *Critical*. |
 | `-o`, `--output FILE` | Also save the full report as JSON, with the exact commands for every fix. |
 | `--exit-code NUMBER` | End with this exit code if anything failed. |
 | `--image IMAGE` | The image named in the dry-run pods, for clusters that only accept certain registries. It is never downloaded. |

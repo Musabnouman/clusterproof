@@ -3,9 +3,9 @@
 import pytest
 
 from clusterproof.checks import access
-from clusterproof.checks.access import Controls, interpret, others_for
+from clusterproof.checks.access import Controls, check_strangers, interpret, others_for
 from clusterproof.cluster import Review
-from clusterproof.model import Verdict
+from clusterproof.model import CheckResult, Verdict
 
 YES, NO = Review(True), Review(False)
 SURE = Controls(admin=YES, nobody=NO)
@@ -65,21 +65,34 @@ def test_untrustworthy_answers_prove_nothing(sure: Controls, words: str) -> None
 
 
 class FakeCluster:
-    """Says yes to the given (verb, namespace) pairs and remembers every question."""
+    """Says yes to the given "verb resource" and namespace pairs, for one user or for everyone, and
+    remembers every question."""
 
-    def __init__(self, *granted: tuple[str, str]) -> None:
-        self.granted, self.asked = granted, []
+    def __init__(self, *granted: tuple[str, str], user: str | None = None) -> None:
+        self.granted, self.user, self.asked = granted, user, []
 
-    def review(self, user, groups, verb, resource, namespace) -> Review:
-        self.asked.append((user, groups, verb, namespace))
-        return IN_PAY if (verb, namespace) in self.granted else NO
+    def review(self, user, groups, verb, resource, namespace, subresource="", group="") -> Review:
+        what = f"{verb} {resource}" + (f"/{subresource}" if subresource else "")
+        self.asked.append((user, groups, what, namespace))
+        yes = (what, namespace) in self.granted and self.user in (None, user)
+        return IN_PAY if yes else NO
+
+
+def secrets(cluster: FakeCluster, others: list[str], sure: Controls = SURE) -> CheckResult:
+    return access.check(cluster, "shop", others, sure)[0]
+
+
+def power(cluster: FakeCluster, sure: Controls = SURE) -> CheckResult:
+    return access.check(cluster, "shop", [], sure)[1]
 
 
 def test_every_place_and_both_verbs_are_asked_about() -> None:
     cluster = FakeCluster()
-    assert access.check(cluster, "shop", ["kube-system", "pay"], SURE).verdict is Verdict.PROVEN
-    assert {(verb, place) for _, _, verb, place in cluster.asked} == {
-        (verb, place) for verb in ("list", "get") for place in ("", "shop", "kube-system", "pay")
+    assert secrets(cluster, ["kube-system", "pay"]).verdict is Verdict.PROVEN
+    assert {(what, place) for _, _, what, place in cluster.asked if "secrets" in what} == {
+        (f"{verb} secrets", place)
+        for verb in ("list", "get")
+        for place in ("", "shop", "kube-system", "pay")
     }
     user, groups, *_ = cluster.asked[0]
     assert user == "system:serviceaccount:shop:default"
@@ -91,14 +104,67 @@ def test_every_place_and_both_verbs_are_asked_about() -> None:
 
 
 def test_reading_single_secrets_by_name_counts_too() -> None:
-    result = access.check(FakeCluster(("get", "pay")), "shop", ["pay"], SURE)
-    assert result.verdict is Verdict.FAILED
+    assert secrets(FakeCluster(("get secrets", "pay")), ["pay"]).verdict is Verdict.FAILED
 
 
 def test_nothing_is_asked_when_answers_cannot_be_trusted() -> None:
-    cluster = FakeCluster()
-    access.check(cluster, "shop", ["pay"], Controls(admin=YES, nobody=YES))
+    cluster, doubt = FakeCluster(), Controls(admin=YES, nobody=YES)
+    results = [secrets(cluster, ["pay"], doubt), power(cluster, doubt)]
+    results.append(check_strangers(cluster, ["shop"], doubt))
+    assert {result.verdict for result in results} == {Verdict.INCONCLUSIVE}
     assert cluster.asked == []
+
+
+@pytest.mark.parametrize(
+    ("what", "words"),
+    [
+        ("create pods", "start pods"),
+        ("create pods/exec", "run commands in other pods"),
+        ("create serviceaccounts/token", "get a token"),
+        ("impersonate serviceaccounts", "act as any other account"),
+        ("bind clusterroles", "hand out any role"),
+        ("escalate roles", "widen its own role"),
+    ],
+)
+def test_each_way_to_more_rights_is_found(what: str, words: str) -> None:
+    result = power(FakeCluster((what, "shop")))
+    assert result.verdict is Verdict.FAILED
+    assert f"in this namespace: {words}" in result.reason
+    assert "whole cluster" not in result.reason
+    assert "kubectl delete rolebinding" in result.fix.snippet
+
+
+def test_a_way_in_the_whole_cluster_is_not_confused_with_one_here() -> None:
+    result = power(FakeCluster(("create pods", ""), ("create pods/exec", "shop")))
+    assert "in the whole cluster: start pods" in result.reason
+    assert "in this namespace: run commands in other pods" in result.reason
+
+
+def test_no_way_to_more_rights_is_proof() -> None:
+    assert power(FakeCluster(("list secrets", "shop"))).verdict is Verdict.PROVEN
+
+
+@pytest.mark.parametrize(
+    ("user", "words", "group"),
+    [
+        ("system:anonymous", "Someone without a login", "system:unauthenticated"),
+        ("clusterproof-visitor", "Someone with just any login", "system:authenticated"),
+    ],
+)
+def test_strangers_with_rights_are_found(user: str, words: str, group: str) -> None:
+    cluster = FakeCluster(("list pods", "shop"), ("list secrets", "pay"), user=user)
+    result = check_strangers(cluster, ["pay", "shop"], SURE)
+    assert result.verdict is Verdict.FAILED
+    assert words in result.reason
+    assert "read Secrets and see the pods (in pay, shop)" in result.reason
+    assert group in result.fix.summary
+    assert result.scope is None
+
+
+def test_strangers_without_rights_are_proof_only_for_the_places_asked_about() -> None:
+    result = check_strangers(FakeCluster(), ["pay", "shop"], SURE)
+    assert result.verdict is Verdict.PROVEN
+    assert "in kube-system, pay and shop or across the cluster" in result.reason
 
 
 def test_large_clusters_ask_only_about_kube_system_besides_their_own() -> None:

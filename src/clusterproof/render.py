@@ -39,10 +39,9 @@ def _plain(text: str) -> str:
 
 
 def _alike(result: CheckResult) -> tuple:
-    """Everything a reader sees of a result, apart from where it happened."""
+    """Everything a reader sees of a result, apart from its title and where it happened."""
     control, fix = result.positive_control, result.fix
     return (
-        result.title,
         result.verdict,
         result.reason,
         result.decided_by,
@@ -66,12 +65,28 @@ def _where(scopes: list[str]) -> str:
     return f"{len(names)} {kinds[0]}s: {', '.join(names[:NAMES_SHOWN])}{more}"
 
 
+def _blocks(results: list[CheckResult]) -> list[list[CheckResult]]:
+    """Results that say the same go into one block: about several places, and about several checks
+    if those agree in all of these places."""
+    by_check: dict[tuple, list[CheckResult]] = {}
+    for result in results:
+        by_check.setdefault((result.title, _alike(result)), []).append(result)
+    blocks: dict[tuple, list[CheckResult]] = {}
+    for (_, alike), group in by_check.items():
+        scopes = tuple(result.scope for result in group)
+        blocks.setdefault((alike, scopes), []).extend(group)
+    return sorted(blocks.values(), key=lambda block: ATTENTION.index(block[0].verdict))
+
+
 def _details(results: list[CheckResult]) -> str:
-    """Title first, then one line per known fact. Text from a cluster is escaped."""
+    """Titles first, then one line per known fact. Text from a cluster is escaped."""
     result = results[0]  # they are all alike
-    where = _where([r.scope for r in results if r.scope])
-    scope = f" [dim]({_plain(where)})[/dim]" if where else ""
-    lines = [f"{_plain(result.title)}{scope}", _plain(result.reason)]
+    titles = dict.fromkeys(_plain(r.title) for r in results)
+    where = _where(list(dict.fromkeys(r.scope for r in results if r.scope)))
+    scope = f"[dim]({_plain(where)})[/dim]" if where else ""
+    # After a single title the place fits on the same line; below several it belongs to all of them.
+    lines = [*titles, scope] if len(titles) > 1 else [f"{next(iter(titles))} {scope}".rstrip()]
+    lines = [line for line in lines if line] + [_plain(result.reason)]
     if result.decided_by:
         lines.append(f"decided by: {_plain(result.decided_by)}")
     if result.positive_control:
@@ -108,12 +123,9 @@ def render(report: Report, console: Console) -> None:
         table = Table.grid(padding=(0, 2))
         table.add_column(no_wrap=True, min_width=LABEL_WIDTH)
         table.add_column()
-        groups: dict[tuple, list[CheckResult]] = {}
-        for result in results:
-            groups.setdefault(_alike(result), []).append(result)
-        for group in sorted(groups.values(), key=lambda g: ATTENTION.index(g[0].verdict)):
-            verdict = group[0].verdict
-            table.add_row(f"[{STYLE[verdict]}]{verdict.value.upper()}[/]", _details(group))
+        for block in _blocks(results):
+            verdict = block[0].verdict
+            table.add_row(f"[{STYLE[verdict]}]{verdict.value.upper()}[/]", _details(block))
         console.print(Padding(table, (0, 0, 0, 2)))
 
     tested = len(report.results) - report.count(Verdict.SKIPPED)

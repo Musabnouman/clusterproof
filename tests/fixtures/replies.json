@@ -11,6 +11,30 @@
       "status": 201,
       "message": "",
       "warnings": []
+    },
+    "host-disk": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods \"clusterproof-c97pm\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"host\")",
+      "warnings": []
+    },
+    "host-network": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods \"clusterproof-6h5pb\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostNetwork=true)",
+      "warnings": []
+    },
+    "host-processes": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods \"clusterproof-rlpld\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostPID=true)",
+      "warnings": []
+    },
+    "kernel-rights": {
+      "allowed": false,
+      "status": 403,
+      "message": "pods \"clusterproof-2kmxb\" is forbidden: violates PodSecurity \"baseline:latest\": non-default capabilities (container \"probe\" must not include \"SYS_ADMIN\" in securityContext.capabilities.add)",
+      "warnings": []
     }
   },
   "restricted": {

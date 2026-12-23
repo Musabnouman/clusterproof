@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import subprocess
 import sys
 
@@ -10,7 +11,7 @@ from rich.console import Console
 from typer.testing import CliRunner
 
 from clusterproof import __version__
-from clusterproof.checks import camp, detection, network
+from clusterproof.checks import admission, camp, detection, network
 from clusterproof.cli import app
 from clusterproof.cluster import Cluster, ClusterError, Reply, Review
 from clusterproof.model import Report, Verdict
@@ -60,7 +61,7 @@ def test_text_from_the_cluster_is_printed_literally(sample_report: Report) -> No
 
 
 class FakeCluster:
-    """Answers with replies recorded in the lab: 'shop' refuses privileged pods, others do not."""
+    """Answers with replies recorded in the lab: 'shop' refuses dangerous pods, others do not."""
 
     context = "fake"
     cases = {"shop": "psa", "default": "none"}
@@ -80,12 +81,12 @@ class FakeCluster:
     def find_pods(self, selector: str, usually_in: str) -> list[dict]:
         return []
 
-    def review(self, user, groups, verb, resource, namespace) -> Review:
+    def review(self, user, groups, *question) -> Review:
         return Review(allowed="system:masters" in groups)
 
     def dry_run_pod(self, namespace: str, manifest: dict) -> Reply:
-        privileged = manifest["spec"]["containers"][0]["securityContext"]["privileged"]
-        raw = self.replies[self.cases[namespace]]["privileged" if privileged else "twin"]
+        replies = self.replies[self.cases[namespace]]
+        raw = replies["twin" if manifest["spec"] == admission.pod()["spec"] else "privileged"]
         return Reply(**{**raw, "warnings": tuple(raw["warnings"])})
 
 
@@ -100,13 +101,17 @@ def test_check_covers_every_namespace_except_kube_ones(fake_cluster, tmp_path) -
     out = tmp_path / "report.json"
     result = runner.invoke(app, ["check", "--output", str(out)])
     assert result.exit_code == 0, result.output
-    assert "3 of 4 proven" in result.output
+    assert "10 of 15 proven" in result.output
     report = Report.model_validate_json(out.read_text(encoding="utf-8"))
+    dangers = {danger.check_id for danger in admission.DANGERS}
     assert {(r.check_id, r.scope): r.verdict for r in report.results} == {
-        ("admission/privileged-pod", "namespace/default"): Verdict.FAILED,
-        ("admission/privileged-pod", "namespace/shop"): Verdict.PROVEN,
+        **{(danger, "namespace/default"): Verdict.FAILED for danger in dangers},
+        **{(danger, "namespace/shop"): Verdict.PROVEN for danger in dangers},
         ("access/secret-read", "namespace/default"): Verdict.PROVEN,
         ("access/secret-read", "namespace/shop"): Verdict.PROVEN,
+        ("access/more-power", "namespace/default"): Verdict.PROVEN,
+        ("access/more-power", "namespace/shop"): Verdict.PROVEN,
+        ("access/strangers", None): Verdict.PROVEN,
     }
 
 
@@ -152,6 +157,23 @@ def test_alike_results_are_printed_once(sample_report: Report) -> None:
     assert "12 namespaces: team-00, team-01" in text
     assert "and 2 more" in text
     assert "12 of 12 proven" in text  # grouping changes the printing, not the counting
+
+
+def test_checks_that_say_the_same_about_the_same_places_share_one_block(fake_cluster) -> None:
+    text = runner.invoke(app, ["check"]).output
+    titles = [danger.title for danger in admission.DANGERS]
+    assert [text.count(title) for title in titles] == [2] * 5  # refused in shop, let in elsewhere
+    assert text.count("Such a pod would be created") == 1
+    assert text.count("Such a pod was refused") == 1
+    assert re.search(rf"{re.escape(titles[-1])}\s+\(namespace/default\)", text)
+
+
+def test_checks_that_agree_only_in_some_places_stay_apart(sample_report: Report) -> None:
+    one = sample_report.results[0]
+    places = [one.model_copy(update={"scope": f"namespace/{name}"}) for name in ("pay", "shop")]
+    other = places[0].model_copy(update={"title": "Another check"})
+    sample_report.results = [*places, other]
+    assert "Another check (namespace/pay)" in card(sample_report)
 
 
 def test_results_that_differ_in_anything_stay_apart(sample_report: Report) -> None:
@@ -218,5 +240,5 @@ def test_failing_canary_checks_do_not_lose_the_other_results(fake_cluster, monke
         monkeypatch.setattr(module, "check", refuse)
     result = runner.invoke(app, ["check", "--canaries"])
     assert result.exit_code == 0
-    assert "3 of 7 proven" in result.output
-    assert result.output.count("this account may not list pods") == 3  # Falco, and both directions
+    assert "10 of 18 proven" in result.output
+    assert result.output.count("this account may not list pods") == 2  # Falco, and the network

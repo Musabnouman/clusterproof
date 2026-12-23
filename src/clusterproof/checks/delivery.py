@@ -148,7 +148,7 @@ def interpret(new: Counts, raised: int, namespace: str) -> list[CheckResult]:
             _result(
                 Verdict.INCONCLUSIVE,
                 f"Falcosidekick received {received} alerts and sent none on: it has no "
-                "destination, or only one that takes nothing below a higher priority.",
+                "destination, or only one that takes nothing up to the priority Critical.",
                 passed=False,
             )
         ]

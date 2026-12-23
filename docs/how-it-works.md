@@ -8,9 +8,9 @@ That is harder than it sounds, because a test can be broken too. If you press th
 
 | Check | The test | The control test |
 |---|---|---|
-| Privileged pods | a dangerous pod should be refused | the same pod, made safe, should be allowed |
-| Access to Secrets | the default account should get "no" | admins should get "yes", an unknown user "no" |
-| Falco | two test attacks should raise alerts | an ordinary action should raise none |
+| Dangerous pods | a dangerous pod should be refused | the same pod, made safe, should be allowed |
+| Access | ordinary accounts and strangers should get "no" | admins should get "yes", an unknown user "no" |
+| Falco | three test attacks should raise alerts | an ordinary action should raise none |
 | Alert delivery | every destination should accept those alerts | a request without an alert should be counted as rejected |
 | Network policies | a forbidden connection should fail | an allowed one should keep working, and an empty port should be seen as closed |
 

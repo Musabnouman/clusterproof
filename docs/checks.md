@@ -2,22 +2,32 @@
 
 Every check has three parts: a **question**, a harmless **test**, and a **control test** that shows the test itself can be trusted.
 
-## Does the cluster refuse privileged pods?
+## Does the cluster refuse dangerous pods?
 
-`admission/privileged-pod`, one result per namespace
+One result per namespace for each of these:
 
-**Why it matters.** A privileged container can take over the machine it runs on. Most clusters mean to refuse them, but the rule is often missing in one namespace, or set to warn instead of block.
+| Check | The pod asks for | What an attacker could do with it |
+|---|---|---|
+| `admission/privileged-pod` | `privileged: true` | take over the machine it runs on |
+| `admission/host-disk` | the machine's whole disk (`hostPath: /`) | read and change every file there, including passwords and keys |
+| `admission/host-network` | the machine's own network (`hostNetwork`) | get around network policies and reach services meant only for the machine |
+| `admission/host-processes` | a view of all processes (`hostPID`) | spy on other apps, and stop them |
+| `admission/kernel-rights` | an extra kernel right (`SYS_ADMIN`) | get close to what a privileged container can do |
 
-**The test.** ClusterProof asks the API server to create a small pod with `privileged: true`. The request is a *dry run*: it goes through every policy like a real one, but nothing is created.
+**Why it matters.** Most clusters mean to refuse such pods, but the rule is often missing in one namespace, set to warn instead of block, or covers only the first of the five.
 
-**The control test.** It sends the same pod without `privileged`. If that safe twin is refused too, the refusal had nothing to do with being privileged, and the result is *inconclusive*.
+**The test.** ClusterProof asks the API server to create a small pod with exactly one of these settings. The request is a *dry run*: it goes through every policy like a real one, but nothing is created.
+
+**The control test.** It sends the same pod without the dangerous setting. If that safe twin is refused too, the refusal had nothing to do with the danger, and the result is *inconclusive*.
 
 | Answer | Meaning | What to do |
 |---|---|---|
 | **Proven**, decided by … | The pod was refused, and this is the policy that did it. ClusterProof recognises Pod Security, Kyverno (old and new policies) and Kubernetes' own ValidatingAdmissionPolicy. Others are named by their webhook. | Nothing. |
 | **Failed**: … only warns | A policy noticed the pod but let it in. | Make it block. The report names the policy. |
-| **Failed**: nothing even warned | No rule covers this namespace, or it only writes to a log. Kyverno policies set to `Audit` look like this. | Turn on Pod Security for the namespace. The report has the command, and a preview that lists running pods it would affect. |
+| **Failed**: nothing even warned | No rule covers this, or it only writes to a log. Kyverno policies set to `Audit` look like this. | Turn on Pod Security for the namespace. Its level `baseline` refuses all five. The report has the command, and a preview that lists running pods it would affect. |
 | **Inconclusive**: even the safe twin was refused | A full quota, an image rule, missing rights, or a policy engine that is down. | Solve that first, then test again. |
+
+**Some namespaces need such pods.** Falco itself has to look deep into the machine, and so do many network and storage plugins. A *failed* there can be right. Keep those namespaces few, and do not run ordinary apps in them.
 
 **Needs** the right to create pods in the namespace. Kubernetes asks for it even for dry runs.
 
@@ -45,16 +55,56 @@ Every check has three parts: a **question**, a harmless **test**, and a **contro
 
 **Needs** the right to create `subjectaccessreviews`.
 
+## Can ordinary pods get themselves more rights?
+
+`access/more-power`, one result per namespace
+
+**Why it matters.** Some rights look small but open the door to all others. Whoever may start pods can start one that uses any account of the namespace. Whoever may run commands in other pods can do whatever those pods can do.
+
+**The test.** ClusterProof asks the API server whether the namespace's `default` account may do any of these, in its namespace or in the whole cluster: start pods, run commands in pods, get a token of another account, act as another account, hand out roles, or widen its own role. Nothing is done; Kubernetes only answers yes or no.
+
+**The control test.** The same as above: administrators must get a yes, and an unknown user a no.
+
+| Answer | Meaning | What to do |
+|---|---|---|
+| **Proven** | The account may do none of it. | Nothing. |
+| **Failed** | The report lists what it may do, and where. A common cause is the role `edit` or `admin` for the `default` account. | Remove the grant. Give an app that needs such rights its own account. |
+
+**Needs** the right to create `subjectaccessreviews`.
+
+## Can strangers use the cluster?
+
+`access/strangers`, one result for the whole cluster
+
+**Why it matters.** Kubernetes puts everyone without a login into the group `system:unauthenticated`, and everyone with any login into `system:authenticated`. A right given to one of these groups by mistake is a right for the public. In some cloud clusters, "any login" includes every customer of that cloud.
+
+**The test.** ClusterProof asks the API server whether these two groups may read Secrets or ConfigMaps, see or start pods, or run commands in them, in the tested namespaces, in `kube-system`, or in the whole cluster.
+
+**The control test.** The same as above.
+
+| Answer | Meaning | What to do |
+|---|---|---|
+| **Proven** | Strangers may do none of it in the places that the report names. | Nothing. |
+| **Failed**: someone without a login can … | Anyone who can reach the cluster's address can do this. | Act now. The report names the grant. |
+| **Failed**: someone with just any login can … | Everyone who can log in at all can do this. | Remove the group from the grant, and name the people who need it. |
+
+**Limits.** With more than 20 tested namespaces, only `kube-system` and the whole cluster are asked about.
+
+**Needs** the right to create `subjectaccessreviews`.
+
 ## Does Falco notice an attack, on every node?
 
 `detection/test-attacks`, one result per node, only with `--canaries`
 
 **Why it matters.** Falco has to run, and work, on every machine. A node it was never installed on, a sensor that stopped after an update, or a frozen process all look the same from outside: silence.
 
-**The test.** One small pod per node does two things that Falco's default rules report as attacks. Neither does any harm:
+**The test.** One small pod per node does three things that Falco's default rules report as attacks. None of them does any harm:
 
 - It starts `nc -e`, a classic remote-shell trick, aimed at a closed port on itself.
 - It searches for SSH keys in a folder that does not exist.
+- It runs a program that was not in its image, as malware would be. The program is a copy of `true`, which does nothing.
+
+The first two raise alerts of the priority *Warning*, the third one *Critical*. **If critical alerts page someone at night, that person will be paged.**
 
 Each action carries a random tag. ClusterProof reads Falco's log on that node and looks for the tag.
 
@@ -93,7 +143,7 @@ Each action carries a random tag. ClusterProof reads Falco's log on that node an
 | **Failed**: only … arrived at Falcosidekick | Alerts were lost between Falco and Falcosidekick. | Check the address in Falco's settings (`http_output`) and your network policies. |
 | **Failed**: no test alert left Falco | Falco hangs on one of its outputs, and every alert waits behind that one. | Falco's log names the output. If it is `http`, that is the link to Falcosidekick. |
 | **Failed**: none of its pods is ready | Falcosidekick is installed but not running. | Bring it back. |
-| **Inconclusive**: … sent none on | Falcosidekick has no destination, or only one that takes nothing below a higher priority. The test alerts have the priority *Warning*. | Decide whether that is what you want. |
+| **Inconclusive**: … sent none on | Falcosidekick has no destination, or only one that takes nothing up to the priority *Critical*. | Decide whether that is what you want. |
 | **Skipped** | No Falcosidekick was found. ClusterProof looks for the label `app.kubernetes.io/name=falcosidekick`, which its Helm chart sets. | If your alerts travel another way, test that way by hand. |
 
 **Limits.** A destination that got nothing is not listed, because Falcosidekick only counts what it sends. Other alerts that happen during the test are counted too.

@@ -4,6 +4,8 @@ import time
 
 import pytest
 
+from clusterproof.checks.admission import DANGERS
+
 from .conftest import check, kubectl, run
 
 PRIVILEGED = (
@@ -68,6 +70,7 @@ spec: {hard: {pods: "0"}}
 """
 SECURITY = "pod-security.kubernetes.io"
 CHECK = "admission/privileged-pod"
+FIVE = {danger.check_id for danger in DANGERS}
 
 # namespace -> (setup, verdict, who refused it, words in the reason)
 CASES = {
@@ -124,6 +127,16 @@ def test_every_verdict_is_right(cases, tmp_path) -> None:
         found = (result["verdict"], result["decided_by"])
         assert found == (verdict, decided_by), (name, result["reason"])
         assert words in result["reason"], name
+
+
+def test_all_five_dangers_are_judged(cases, tmp_path) -> None:
+    results = check(tmp_path, "--namespace", "gt-psa", "--namespace", "gt-none")
+    found = {key: result["verdict"] for key, result in results.items() if key[0] in FIVE}
+    assert found == {
+        (danger, f"namespace/{name}"): verdict
+        for danger in FIVE
+        for name, verdict in (("gt-psa", "proven"), ("gt-none", "failed"))
+    }
 
 
 def test_the_printed_label_fix_turns_a_failure_into_proof(cases, tmp_path) -> None:

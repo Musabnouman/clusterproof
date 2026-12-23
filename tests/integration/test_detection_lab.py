@@ -44,7 +44,9 @@ def test_a_default_install_misses_the_reserved_node_and_the_fix_covers_it(tmp_pa
     assert [before[node][0] for node in NODES] == ["proven", "proven", "failed"]
     assert "dedicated=gpu:NoSchedule" in before["worker2"][1]
     install(*PLAIN_TEXT, *TOLERATE_ALL)
-    assert {verdict for verdict, _ in verdicts(tmp_path).values()} == {"proven"}
+    after = verdicts(tmp_path)
+    assert {verdict for verdict, _ in after.values()} == {"proven"}
+    assert all("reported 3 of 3 test attacks" in reason for _, reason in after.values()), after
 
 
 def test_a_frozen_falco_is_caught_although_kubernetes_calls_it_running(tmp_path) -> None:

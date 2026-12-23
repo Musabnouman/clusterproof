@@ -49,9 +49,10 @@ More options, CI and the JSON report: [docs/usage.md](docs/usage.md).
 
 | Question | How it finds out | Command |
 |---|---|---|
-| Does the cluster refuse privileged pods? | It asks the cluster to accept a dangerous pod and a safe twin, as a dry run. | `check` |
-| Can ordinary pods read Secrets? | It asks Kubernetes what each namespace's default account may do. No Secret is read. | `check` |
-| Does Falco notice an attack, on every node, and how fast? | It runs one tiny pod per node that does two harmless things Falco should report. | `check --canaries` |
+| Does the cluster refuse dangerous pods? | It asks the cluster to accept five kinds of dangerous pods and a safe twin, as a dry run. | `check` |
+| Can ordinary pods read Secrets, or get themselves more rights? | It asks Kubernetes what each namespace's default account may do. No Secret is read. | `check` |
+| Can strangers use the cluster? | It asks Kubernetes what someone without a login may do. | `check` |
+| Does Falco notice an attack, on every node, and how fast? | It runs one tiny pod per node that does three harmless things Falco should report. | `check --canaries` |
 | Do Falco's alerts reach their destination? | It compares how many alerts Falcosidekick delivered before and after those test attacks. | `check --canaries` |
 | Do network policies really block traffic, on every node? | Its own small pods connect to each other. Then it forbids one connection and sees whether that one stops. | `check --canaries` |
 
@@ -98,7 +99,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 
 ## Roadmap
 
-- [x] Privileged pods, access to Secrets, Falco on every node
+- [x] Dangerous pods, access to Secrets and other rights, strangers, Falco on every node
 - [x] Do alerts reach their destination, and how fast does Falco react?
 - [x] Do network policies really block traffic, on every node?
 - [ ] `watch`: run inside the cluster on a schedule and warn when a protection breaks

@@ -9,8 +9,8 @@ It runs with your kubeconfig, like `kubectl`.
 | Request | Why | When |
 |---|---|---|
 | read the version, one node (for the count) and the namespace list | the report's header; which namespaces to test | always |
-| create pods, only as dry runs | is a privileged pod refused? Nothing is stored. | always |
-| create `subjectaccessreviews` | "may this account read Secrets?" The API server answers; nothing is read. | always |
+| create pods, only as dry runs | are dangerous pods refused? Nothing is stored. | always |
+| create `subjectaccessreviews` | "may this account read Secrets, or start pods? may a stranger?" The API server answers; nothing is read or done. | always |
 | read nodes, pods and Falcosidekick's deployment | find Falco on every node, and the tool that forwards its alerts | `--canaries` |
 | create two namespaces (`clusterproof-<random>`) with up to three pods per node, then delete them. With `--canary-namespace`, only the pods. | give Falco something to detect, and traffic to block | `--canaries` |
 | create two network policies in there, one after the other | is traffic blocked? They cover ClusterProof's own pods only. | `--canaries` |

@@ -1,6 +1,6 @@
 """Does Falco on every node notice an attack?
 
-One small pod per node does two harmless things that Falco's default rules treat as attacks, and
+One small pod per node does three harmless things that Falco's default rules treat as attacks, and
 one ordinary thing that must stay silent. Each carries a random tag, so its alerts can be told apart
 from everything else. A node counts as covered only if the Falco running on that same node reports
 them: Falco on another node may see them too when nodes share a kernel, as they do in kind.
@@ -34,6 +34,8 @@ ATTACKS = {
     "netcat": "nc -w 1 127.0.0.1 9 -e /bin/true {tag}",
     # A hunt for SSH keys, in a folder that does not exist.
     "keys": "find /tmp/{tag} -name id_rsa",
+    # A program that was not in the image, as malware would be: a copy of busybox that does nothing.
+    "dropped": "cp /bin/busybox /tmp/true && /tmp/true {tag}",
 }
 START = "starting "  # printed right before each attack
 QUIET = "cat /etc/hostname /tmp/{tag}"  # ordinary behaviour: must raise no alert
@@ -69,7 +71,10 @@ def canary(tag: str, node: str, image: str) -> dict:
         actions.append(command.format(tag=f"{tag}-{name}"))
     actions.append(QUIET.format(tag=f"{tag}-quiet"))
     script = "; ".join(["sleep 1", *actions, "sleep 1", "exit 0"])
-    return tiny_pod(tag, node, image, script)
+    pod = tiny_pod(tag, node, image, script)
+    # The dropped program has to be written somewhere.
+    pod["spec"]["containers"][0]["securityContext"]["readOnlyRootFilesystem"] = False
+    return pod
 
 
 def interpret(seen: Observation) -> CheckResult:

@@ -5,10 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from clusterproof.checks.admission import interpret, pod, who_refused
+from clusterproof.checks.admission import DANGERS, Danger, interpret, pod, who_refused
 from clusterproof.cluster import Reply, parse_warnings
 from clusterproof.model import Verdict
 
+PRIVILEGED = DANGERS[0]
 REPLIES = json.loads(
     (Path(__file__).parent / "fixtures" / "replies.json").read_text(encoding="utf-8")
 )
@@ -37,7 +38,7 @@ EXPECTED = {
 
 @pytest.mark.parametrize("case", sorted(EXPECTED))
 def test_verdicts_for_recorded_replies(case: str) -> None:
-    result = interpret("shop", reply(case, "privileged"), reply(case, "twin"))
+    result = interpret("shop", PRIVILEGED, reply(case, "privileged"), reply(case, "twin"))
     verdict, decided_by, words = EXPECTED[case]
     assert (result.verdict, result.decided_by) == (verdict, decided_by)
     assert words in result.reason
@@ -45,21 +46,57 @@ def test_verdicts_for_recorded_replies(case: str) -> None:
 
 @pytest.mark.parametrize("case", ["psawarn", "kywarn", "kyaudit", "none"])
 def test_every_failure_comes_with_a_fix(case: str) -> None:
-    fix = interpret("shop", reply(case, "privileged"), reply(case, "twin")).fix
+    fix = interpret("shop", PRIVILEGED, reply(case, "privileged"), reply(case, "twin")).fix
     assert fix is not None
     assert "gt-i-kywarn" in fix.summary if case == "kywarn" else "Pod Security" in fix.summary
     assert "'{" not in (fix.snippet or "")  # PowerShell 5 strips quotes from JSON in commands
 
 
-def test_the_two_pods_differ_only_in_being_privileged() -> None:
-    dangerous, twin = pod(privileged=True), pod(privileged=False)
-    one = dangerous["spec"]["containers"][0].pop("securityContext")
-    other = twin["spec"]["containers"][0].pop("securityContext")
-    assert dangerous == twin
-    assert {key for key in one if one[key] != other[key]} == {
-        "privileged",
-        "allowPrivilegeEscalation",  # must be true for a privileged container
-    }
+def settings(value: object, path: str = "") -> dict[str, object]:
+    """A pod as flat paths: {'spec.containers.0.image': ..., ...}."""
+    items = value.items() if isinstance(value, dict) else enumerate(value)
+    flat: dict[str, object] = {}
+    for key, inner in items:
+        here = f"{path}.{key}".lstrip(".")
+        flat |= settings(inner, here) if isinstance(inner, dict | list) else {here: inner}
+    return flat
+
+
+CONTAINER = "spec.containers.0"
+# What makes each pod dangerous, and nothing else may differ from the safe twin.
+DIFFERENCES = {
+    "admission/privileged-pod": {
+        f"{CONTAINER}.securityContext.privileged",
+        f"{CONTAINER}.securityContext.allowPrivilegeEscalation",  # Kubernetes wants both
+    },
+    "admission/host-disk": {
+        "spec.volumes.0.name",
+        "spec.volumes.0.hostPath.path",
+        f"{CONTAINER}.volumeMounts.0.name",
+        f"{CONTAINER}.volumeMounts.0.mountPath",
+    },
+    "admission/host-network": {"spec.hostNetwork"},
+    "admission/host-processes": {"spec.hostPID"},
+    "admission/kernel-rights": {
+        f"{CONTAINER}.securityContext.capabilities.add.0",
+        f"{CONTAINER}.securityContext.allowPrivilegeEscalation",  # Kubernetes wants both
+    },
+}
+
+
+@pytest.mark.parametrize("danger", DANGERS, ids=lambda danger: danger.check_id)
+def test_a_dangerous_pod_differs_from_its_twin_in_one_thing(danger: Danger) -> None:
+    dangerous, twin = settings(pod(danger)), settings(pod())
+    differing = {key for key in dangerous | twin if dangerous.get(key) != twin.get(key)}
+    assert differing == DIFFERENCES[danger.check_id]
+
+
+@pytest.mark.parametrize("danger", DANGERS[1:], ids=lambda danger: danger.check_id)
+def test_every_danger_is_recognized_when_refused(danger: Danger) -> None:
+    refusal = reply("psa", danger.check_id.split("/")[1])
+    result = interpret("shop", danger, refusal, reply("psa", "twin"))
+    assert (result.verdict, result.check_id) == (Verdict.PROVEN, danger.check_id)
+    assert result.decided_by == "Pod Security (baseline:latest)"
 
 
 def test_a_policy_engine_that_does_not_answer_proves_nothing() -> None:
@@ -73,14 +110,14 @@ def test_a_policy_engine_that_does_not_answer_proves_nothing() -> None:
             "dial tcp 10.96.14.209:443: connect: connection refused"
         ),
     )
-    result = interpret("shop", down, down)
+    result = interpret("shop", PRIVILEGED, down, down)
     assert result.verdict is Verdict.INCONCLUSIVE
     assert "policy engine is not answering" in result.reason
 
 
 def test_a_refusal_no_control_made_proves_nothing() -> None:
     malformed = Reply(allowed=False, status=422, message='Pod "x" is invalid: spec: Invalid value')
-    result = interpret("shop", malformed, Reply(allowed=True, status=201))
+    result = interpret("shop", PRIVILEGED, malformed, Reply(allowed=True, status=201))
     assert result.verdict is Verdict.INCONCLUSIVE
 
 

@@ -53,10 +53,12 @@ def test_every_option_is_documented_and_every_documented_option_exists() -> None
 
 def test_every_check_has_a_section() -> None:
     page = read("docs/checks.md")
-    for check in (admission, access, detection, delivery):
-        assert f"`{check.CHECK_ID}`" in page
-    for check_id, _ in network.CHECKS.values():
-        assert f"`{check_id}`" in page
+    ids = [detection.CHECK_ID, delivery.CHECK_ID]
+    ids += [danger.check_id for danger in admission.DANGERS]
+    ids += [name for name, _ in (access.SECRETS, access.POWER, access.STRANGERS)]
+    ids += [name for name, _ in network.CHECKS.values()]
+    for check_id in ids:
+        assert f"`{check_id}`" in page, check_id
 
 
 def test_the_messages_in_the_help_table_are_the_real_ones() -> None:

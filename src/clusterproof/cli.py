@@ -6,6 +6,7 @@ import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from itertools import chain
 from pathlib import Path
 from typing import Annotated
 
@@ -121,11 +122,13 @@ def check(
         )
         chosen = namespace or [n for n in cluster.namespaces() if not n.startswith("kube-")]
         with ThreadPoolExecutor(max_workers=8) as pool:
-            results = list(pool.map(lambda n: admission.check(cluster, n, image), chosen))
+            admitted = pool.map(lambda n: admission.check(cluster, n, image), chosen)
             sure = access.controls(cluster)
-            results += pool.map(
+            may = pool.map(
                 lambda n: access.check(cluster, n, access.others_for(n, chosen), sure), chosen
             )
+            results = [*chain(*admitted), access.check_strangers(cluster, chosen, sure)]
+            results += chain(*may)
         if canaries:  # a check that breaks here must not lose what the others found
             with ThreadPoolExecutor(max_workers=1) as pool:
                 traffic = pool.submit(network.check, cluster, canary_image, canary_namespace)

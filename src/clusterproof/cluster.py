@@ -142,13 +142,21 @@ class Cluster:
         return self._create(f"/api/v1/namespaces/{namespace}/pods", manifest, dry_run=True)
 
     def review(
-        self, user: str, groups: tuple[str, ...], verb: str, resource: str, namespace: str
+        self,
+        user: str,
+        groups: tuple[str, ...],
+        verb: str,
+        resource: str,
+        namespace: str,
+        subresource: str = "",
+        api_group: str = "",
     ) -> Review | None:
         """May this user do this? None when our own account may not ask about others."""
+        what = {"verb": verb, "group": api_group, "resource": resource, "subresource": subresource}
         spec = {
             "user": user,
             "groups": list(groups),
-            "resourceAttributes": {"verb": verb, "resource": resource, "namespace": namespace},
+            "resourceAttributes": {**what, "namespace": namespace},
         }
         body = {
             "apiVersion": "authorization.k8s.io/v1",

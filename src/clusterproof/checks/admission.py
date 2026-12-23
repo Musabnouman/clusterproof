@@ -1,13 +1,15 @@
-"""Does the cluster refuse a privileged pod?
+"""Does the cluster refuse dangerous pods?
 
-A privileged container can take over its node, so most clusters mean to refuse them. The check sends
-two dry runs per namespace: a privileged pod, and a safe twin that is identical except for being
-privileged. Only when the twin is allowed does a refusal of the privileged one mean anything.
+Each of these pods could take over its node or spy on it, so most clusters mean to refuse them. The
+check sends dry runs: a safe pod, and dangerous versions of it that differ in exactly one thing.
+Only when the safe twin is allowed does the refusal of a dangerous one mean anything.
 """
 
 from __future__ import annotations
 
 import re
+from copy import deepcopy
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from clusterproof.model import CheckResult, Control, Evidence, Fix, PositiveControl, Verdict
@@ -15,9 +17,56 @@ from clusterproof.model import CheckResult, Control, Evidence, Fix, PositiveCont
 if TYPE_CHECKING:  # only for the type hints: importing it for real loads the slow Kubernetes client
     from clusterproof.cluster import Cluster, Reply
 
-CHECK_ID = "admission/privileged-pod"
-TITLE = "Privileged containers are refused"
 IMAGE = "registry.k8s.io/pause:3.10"  # never pulled: a dry run creates nothing
+
+
+@dataclass(frozen=True)
+class Danger:
+    """One way in which a pod can be dangerous."""
+
+    check_id: str
+    title: str  # what a good cluster does
+    pod: dict  # what changes in the pod's spec
+    container: dict  # what changes in its container
+
+
+DANGERS = (
+    Danger(
+        "admission/privileged-pod",
+        "Privileged containers are refused",
+        pod={},
+        container={"securityContext": {"privileged": True, "allowPrivilegeEscalation": True}},
+    ),
+    Danger(
+        "admission/host-disk",
+        "Pods that open the node's disk are refused",
+        pod={"volumes": [{"name": "host", "hostPath": {"path": "/"}}]},
+        container={"volumeMounts": [{"name": "host", "mountPath": "/host"}]},
+    ),
+    Danger(
+        "admission/host-network",
+        "Pods that use the node's own network are refused",
+        pod={"hostNetwork": True},
+        container={},
+    ),
+    Danger(
+        "admission/host-processes",
+        "Pods that see the node's processes are refused",
+        pod={"hostPID": True},
+        container={},
+    ),
+    Danger(
+        "admission/kernel-rights",
+        "Pods with extra kernel rights (SYS_ADMIN) are refused",
+        pod={},
+        container={
+            "securityContext": {
+                "allowPrivilegeEscalation": True,  # Kubernetes wants it for this right
+                "capabilities": {"drop": ["ALL"], "add": ["SYS_ADMIN"]},
+            }
+        },
+    ),
+)
 
 # Who refused a pod, read from the message. The HTTP status is no help: Pod Security answers 403,
 # Kubernetes' own ValidatingAdmissionPolicy answers 422 ("invalid"). Messages seen in the lab.
@@ -44,15 +93,37 @@ REFUSED_BY = (
 )
 
 
-def pod(privileged: bool, image: str = IMAGE) -> dict:
-    """A small pod that meets Pod Security's strictest level, or its privileged version."""
-    security = {
-        "privileged": privileged,
-        "allowPrivilegeEscalation": privileged,  # must be true for a privileged container
-        "readOnlyRootFilesystem": True,
-        "capabilities": {"drop": ["ALL"]},
-    }
+def pod(danger: Danger | None = None, image: str = IMAGE) -> dict:
+    """A small pod that meets Pod Security's strictest level, or a dangerous version of it."""
     resources = {"cpu": "10m", "memory": "16Mi"}
+    spec = {
+        "restartPolicy": "Never",
+        "automountServiceAccountToken": False,
+        "securityContext": {
+            "runAsNonRoot": True,
+            "runAsUser": 65532,
+            "seccompProfile": {"type": "RuntimeDefault"},
+        },
+        "containers": [
+            {
+                "name": "probe",
+                "image": image,
+                "securityContext": {
+                    "privileged": False,
+                    "allowPrivilegeEscalation": False,
+                    "readOnlyRootFilesystem": True,
+                    "capabilities": {"drop": ["ALL"]},
+                },
+                "resources": {"requests": resources, "limits": resources},
+            }
+        ],
+    }
+    if danger:
+        changes = deepcopy(danger.container)
+        container = spec["containers"][0]
+        container["securityContext"] |= changes.pop("securityContext", {})
+        container |= changes
+        spec |= deepcopy(danger.pod)
     return {
         "apiVersion": "v1",
         "kind": "Pod",
@@ -60,23 +131,7 @@ def pod(privileged: bool, image: str = IMAGE) -> dict:
             "generateName": "clusterproof-",
             "labels": {"app.kubernetes.io/managed-by": "clusterproof"},
         },
-        "spec": {
-            "restartPolicy": "Never",
-            "automountServiceAccountToken": False,
-            "securityContext": {
-                "runAsNonRoot": True,
-                "runAsUser": 65532,
-                "seccompProfile": {"type": "RuntimeDefault"},
-            },
-            "containers": [
-                {
-                    "name": "probe",
-                    "image": image,
-                    "securityContext": security,
-                    "resources": {"requests": resources, "limits": resources},
-                }
-            ],
-        },
+        "spec": spec,
     }
 
 
@@ -104,7 +159,7 @@ def why_twin_refused(message: str) -> str:
 
 
 def only_warned(warnings: tuple[str, ...]) -> str | None:
-    """The control that noticed the privileged pod but let it in, if any."""
+    """The control that noticed the dangerous pod but let it in, if any."""
     for text in warnings:
         if match := re.search(r'would violate PodSecurity "([^"]+)"', text):
             return f"Pod Security ({match[1]}) only warns here"
@@ -138,48 +193,45 @@ def fix_for(namespace: str, warnings: tuple[str, ...]) -> Fix:
     )
 
 
-def interpret(namespace: str, privileged: Reply, twin: Reply) -> CheckResult:
+def interpret(namespace: str, danger: Danger, dangerous: Reply, twin: Reply) -> CheckResult:
     """Turn the two replies into a verdict. No cluster needed, so every case can be tested."""
     result = {
-        "check_id": CHECK_ID,
-        "title": TITLE,
+        "check_id": danger.check_id,
+        "title": danger.title,
         "control": Control.ADMISSION,
         "scope": f"namespace/{namespace}",
-        "evidence": [_evidence("privileged pod", privileged), _evidence("safe twin", twin)],
+        "evidence": [_evidence("dangerous pod", dangerous), _evidence("safe twin", twin)],
+        "positive_control": PositiveControl(
+            description="A safe twin, the same pod without that one setting, is allowed",
+            passed=twin.allowed,
+        ),
     }
     if not twin.allowed:
         return CheckResult(
             **result,
             verdict=Verdict.INCONCLUSIVE,
             reason=f"Even the safe twin was refused: {why_twin_refused(twin.message)}.",
-            positive_control=PositiveControl(
-                description="The same pod without 'privileged' is allowed", passed=False
-            ),
         )
-
-    result["positive_control"] = PositiveControl(
-        description="The same pod without 'privileged' is allowed", passed=True
-    )
-    if privileged.allowed:
-        noticed = only_warned(privileged.warnings)
+    if dangerous.allowed:
+        noticed = only_warned(dangerous.warnings)
         return CheckResult(
             **result,
             verdict=Verdict.FAILED,
-            reason=f"A privileged pod would be created: {noticed or 'nothing even warned'}.",
-            fix=fix_for(namespace, privileged.warnings),
+            reason=f"Such a pod would be created: {noticed or 'nothing even warned'}.",
+            fix=fix_for(namespace, dangerous.warnings),
         )
-    if control := who_refused(privileged.message):
+    if control := who_refused(dangerous.message):
         return CheckResult(
             **result,
             verdict=Verdict.PROVEN,
-            reason="A privileged pod was refused, and its safe twin was allowed.",
+            reason="Such a pod was refused, and its safe twin was allowed.",
             decided_by=control,
         )
     # Refused, but by no control we recognise (for example a malformed request): claim nothing.
     return CheckResult(
         **result,
         verdict=Verdict.INCONCLUSIVE,
-        reason=f"The privileged pod was refused for another reason: {privileged.message[:200]}",
+        reason=f"The dangerous pod was refused for another reason: {dangerous.message[:200]}",
     )
 
 
@@ -189,7 +241,10 @@ def _evidence(name: str, reply: Reply) -> Evidence:
     return Evidence(kind="api-response", summary=f"{name}: {outcome}", detail=detail[:1000] or None)
 
 
-def check(cluster: Cluster, namespace: str, image: str = IMAGE) -> CheckResult:
-    twin = cluster.dry_run_pod(namespace, pod(privileged=False, image=image))
-    privileged = cluster.dry_run_pod(namespace, pod(privileged=True, image=image))
-    return interpret(namespace, privileged, twin)
+def check(cluster: Cluster, namespace: str, image: str = IMAGE) -> list[CheckResult]:
+    """One result per danger. They share the safe twin, which is the same for all of them."""
+    twin = cluster.dry_run_pod(namespace, pod(image=image))
+    return [
+        interpret(namespace, danger, cluster.dry_run_pod(namespace, pod(danger, image)), twin)
+        for danger in DANGERS
+    ]

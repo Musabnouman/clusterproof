@@ -55,7 +55,7 @@ def seen(**changes) -> Observation:
 @pytest.mark.parametrize(
     ("changes", "verdict", "words"),
     [
-        ({}, Verdict.PROVEN, "reported 2 of 2"),
+        ({}, Verdict.PROVEN, "reported 3 of 3"),
         ({"alerts": {"keys": "line"}}, Verdict.PROVEN, "missed: netcat"),
         ({"falco_pod": None, "taints": ("dedicated=gpu:NoSchedule",)}, Verdict.FAILED, "gpu"),
         ({"falco_down": "CrashLoopBackOff, restarted 2 times"}, Verdict.FAILED, "CrashLoopBackOff"),
@@ -64,7 +64,7 @@ def seen(**changes) -> Observation:
         ({"quiet_alert": "line"}, Verdict.INCONCLUSIVE, "ordinary action"),
         ({"log_readable": False}, Verdict.INCONCLUSIVE, "may not read"),
         ({"problem": "ErrImagePull (no such image)"}, Verdict.INCONCLUSIVE, "ErrImagePull"),
-        ({"alerts": {"netcat": "line"}, "blocked": STUCK}, Verdict.FAILED, "1 of 2"),
+        ({"alerts": {"netcat": "line"}, "blocked": STUCK}, Verdict.FAILED, "1 of 3"),
         ({"alerts": {}, "blocked": STUCK}, Verdict.FAILED, "holds back every alert"),
         ({"blocked": STUCK}, Verdict.PROVEN, "delays alerts"),
     ],

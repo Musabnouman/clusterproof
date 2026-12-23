@@ -106,6 +106,8 @@ def cases():
     has_kyverno = run("kubectl", "get", crd).returncode == 0
     chosen = CASES | (KYVERNO_CASES if has_kyverno else {})
     kubectl("apply", "-f", "-", stdin="".join(setup for setup, *_ in chosen.values()))
+    for name in chosen:  # without this account a new namespace refuses every pod
+        kubectl("wait", "--for=create", "serviceaccount/default", "-n", name, "--timeout=60s")
     time.sleep(6)  # policies take a moment to reach the API server
     yield chosen
     for kind in ("validatingadmissionpolicybinding", "validatingadmissionpolicy"):
@@ -119,7 +121,8 @@ def test_every_verdict_is_right(cases, tmp_path) -> None:
     results = check(tmp_path, *[arg for name in cases for arg in ("--namespace", name)])
     for name, (_, verdict, decided_by, words) in cases.items():
         result = results[CHECK, f"namespace/{name}"]
-        assert (result["verdict"], result["decided_by"]) == (verdict, decided_by), name
+        found = (result["verdict"], result["decided_by"])
+        assert found == (verdict, decided_by), (name, result["reason"])
         assert words in result["reason"], name
 
 

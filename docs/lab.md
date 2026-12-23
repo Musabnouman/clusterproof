@@ -85,6 +85,8 @@ $env:CLUSTERPROOF_LAB = "1"
 .\.venv\Scripts\python -m pytest tests/integration
 ```
 
+Do nothing heavy on the machine meanwhile. When the lab's own Kubernetes stalls, tests fail for the wrong reason. GitHub runs the same tests for every pull request, so you can also leave it to that.
+
 **Delete everything:**
 
 ```powershell

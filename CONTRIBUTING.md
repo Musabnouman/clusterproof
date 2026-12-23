@@ -39,6 +39,8 @@ $env:CLUSTERPROOF_LAB = "1"
 .\.venv\Scripts\python -m pytest tests/integration
 ```
 
+You do not have to: GitHub runs them for every pull request, each part on a fresh cluster ([lab.yml](.github/workflows/lab.yml)).
+
 ## Add a check
 
 1. **Find the question.** One sentence a person would ask, such as "can ordinary pods read Secrets?".

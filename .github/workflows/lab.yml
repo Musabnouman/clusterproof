@@ -1,0 +1,52 @@
+# Runs the lab tests on a real Kubernetes cluster, on GitHub's machines: the same three nodes as in
+# docs/lab.md, with the real Falco and Kyverno. Each part gets a cluster of its own, because the
+# tests break things on purpose.
+name: lab
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The job's GitHub token may read the code and nothing else.
+permissions:
+  contents: read
+
+# A newer push to the same pull request makes the older run pointless.
+concurrency:
+  group: lab-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lab:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest # brings kind, kubectl and Helm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [admission, access, detection, delivery, limited_account]
+    env:
+      KUBECONFIG: /home/runner/.kube/clusterproof-lab.yaml
+      CLUSTERPROOF_LAB: "1" # without this the lab tests are skipped
+    steps:
+      # Actions are pinned to a commit, not a tag: a tag can be moved to other code later.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # do not leave the token on disk for later steps
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install exact, hash-checked dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
+          python -m pip install --no-deps --no-build-isolation -e .
+      - name: Create the lab cluster
+        run: kind create cluster --config lab/kind-config.yaml --kubeconfig "$KUBECONFIG" --wait 3m
+      - name: Install Kyverno
+        if: matrix.part == 'admission'
+        run: >
+          helm install kyverno kyverno --repo https://kyverno.github.io/kyverno --version 3.10.0
+          --namespace kyverno --create-namespace --values lab/kyverno-values.yaml --wait --timeout 5m
+      - name: Test
+        run: pytest tests/integration/test_${{ matrix.part }}_lab.py -v

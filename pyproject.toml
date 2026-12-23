@@ -14,6 +14,17 @@ dynamic = ["version"]
 description = "Prove that your Kubernetes security controls actually work, not just that they are installed."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["kubernetes", "security", "falco", "kyverno", "rbac", "pod-security", "testing"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+]
 dependencies = [
     "typer>=0.16",     # the command line: commands, options, --help
     "pydantic>=2.11",  # the result format: validation and a JSON Schema for other tools
@@ -27,6 +38,10 @@ dev = [
     "ruff>=0.12",
     "hatchling>=1.27",  # so an editable install needs nothing outside the hashed lock
 ]
+
+[project.urls]
+Repository = "https://github.com/Musabnouman/clusterproof"
+Issues = "https://github.com/Musabnouman/clusterproof/issues"
 
 [project.scripts]
 clusterproof = "clusterproof.cli:app"

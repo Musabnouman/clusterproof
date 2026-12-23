@@ -10,11 +10,12 @@ Most security tools read your settings. ClusterProof runs small, harmless tests 
 
 ## Why test, when everything is green?
 
-Because security tools fail quietly. All three of these happened in [our lab](research/01-lab-ground-truth/README.md):
+Because security tools fail quietly. We caused each of these in our lab ([1](research/01-lab-ground-truth/README.md), [2](research/02-blocked-output/README.md)), and nothing raised an alarm:
 
 | What happened | What it looked like | What was true |
 |---|---|---|
 | Falco, the intrusion alarm, froze on one node | the pod was `1/1 Running` | nobody was watching that node |
+| The place Falco sends its alerts to stopped answering | the pod was `1/1 Running` | its first alert reached its own log, the next five were still missing six minutes later |
 | Kyverno, the policy guard, was scaled to zero | no error anywhere | every policy was off, even the strictest |
 | Kyverno was upgraded by applying rendered files | the deployment succeeded | the old policies no longer blocked anything |
 
@@ -29,7 +30,7 @@ pipx install git+https://github.com/Musabnouman/clusterproof
 clusterproof check
 ```
 
-This tests the cluster `kubectl` currently points to and **changes nothing in it**. To also test Falco, which needs something to detect:
+This tests the cluster `kubectl` currently points to and **changes nothing in it**. To also test Falco and its alerts, which needs something to detect:
 
 ```shell
 clusterproof check --canaries
@@ -49,7 +50,8 @@ More options, CI and the JSON report: [docs/usage.md](docs/usage.md).
 |---|---|---|
 | Does the cluster refuse privileged pods? | It asks the cluster to accept a dangerous pod and a safe twin, as a dry run. | `check` |
 | Can ordinary pods read Secrets? | It asks Kubernetes what each namespace's default account may do. No Secret is read. | `check` |
-| Does Falco notice an attack, on every node? | It runs one tiny pod per node that does two harmless things Falco should report. | `check --canaries` |
+| Does Falco notice an attack, on every node, and how fast? | It runs one tiny pod per node that does two harmless things Falco should report. | `check --canaries` |
+| Do Falco's alerts reach their destination? | It compares how many alerts Falcosidekick delivered before and after those test attacks. | `check --canaries` |
 
 Details, possible answers and what to do about them: [docs/checks.md](docs/checks.md).
 
@@ -94,12 +96,11 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 
 ## Roadmap
 
-- [x] Three checks: privileged pods, access to Secrets, Falco on every node
-- [ ] Does an alert reach the people it is meant for, and how fast?
+- [x] Privileged pods, access to Secrets, Falco on every node
+- [x] Do alerts reach their destination, and how fast does Falco react?
 - [ ] Do network policies really block traffic?
 - [ ] `watch`: run inside the cluster on a schedule and warn when a protection breaks
 - [ ] `ci`: test a policy change in a throwaway cluster before it is merged
-- [ ] A web dashboard with the history of every check
 - [ ] A benchmark: which tools notice when a protection silently stops?
 
 ## Security

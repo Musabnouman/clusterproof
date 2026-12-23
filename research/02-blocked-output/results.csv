@@ -1,0 +1,49 @@
+variant,run,watched_s,falco,attack,delay_s
+no-dns,1,55,connected,1,0.0
+no-dns,1,55,connected,2,0.0
+no-dns,1,55,connected,3,0.0
+no-dns,1,55,connected,4,0.02
+no-dns,1,55,connected,5,0.0
+no-dns,1,55,connected,6,0.0
+no-dns,1,55,cut off,1,0.02
+no-dns,1,55,cut off,2,16.02
+no-dns,1,55,cut off,3,32.04
+no-dns,1,55,cut off,4,
+no-dns,1,55,cut off,5,
+no-dns,1,55,cut off,6,
+no-dns,2,55,connected,1,0.0
+no-dns,2,55,connected,2,0.01
+no-dns,2,55,connected,3,0.0
+no-dns,2,55,connected,4,0.03
+no-dns,2,55,connected,5,0.01
+no-dns,2,55,connected,6,0.0
+no-dns,2,55,cut off,1,0.02
+no-dns,2,55,cut off,2,16.0
+no-dns,2,55,cut off,3,32.02
+no-dns,2,55,cut off,4,
+no-dns,2,55,cut off,5,
+no-dns,2,55,cut off,6,
+no-dns,3,55,connected,1,0.03
+no-dns,3,55,connected,2,0.02
+no-dns,3,55,connected,3,0.02
+no-dns,3,55,connected,4,0.0
+no-dns,3,55,connected,5,0.0
+no-dns,3,55,connected,6,0.0
+no-dns,3,55,cut off,1,0.06
+no-dns,3,55,cut off,2,16.02
+no-dns,3,55,cut off,3,32.0
+no-dns,3,55,cut off,4,
+no-dns,3,55,cut off,5,
+no-dns,3,55,cut off,6,
+no-answer,1,400,connected,1,0.03
+no-answer,1,400,connected,2,0.0
+no-answer,1,400,connected,3,0.03
+no-answer,1,400,connected,4,0.0
+no-answer,1,400,connected,5,0.02
+no-answer,1,400,connected,6,0.0
+no-answer,1,400,cut off,1,0.05
+no-answer,1,400,cut off,2,
+no-answer,1,400,cut off,3,
+no-answer,1,400,cut off,4,
+no-answer,1,400,cut off,5,
+no-answer,1,400,cut off,6,

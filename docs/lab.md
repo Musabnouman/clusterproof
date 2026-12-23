@@ -13,6 +13,7 @@ A throwaway Kubernetes cluster on one machine, with real security controls insta
 | Pod Security Admission | built into Kubernetes | switched on per namespace with labels |
 | Kyverno (optional) | 1.20.0, Helm chart 3.10.0 | policy engine; settings in [lab/kyverno-values.yaml](../lab/kyverno-values.yaml) |
 | Falco | 0.45.2, Helm chart 9.2.2 | modern eBPF sensor; settings in [lab/falco-values.yaml](../lab/falco-values.yaml) |
+| Falcosidekick (only for the lab tests) | 2.35.1, from Falco's chart | forwards alerts; a second one plays the receiver |
 
 Memory: about 2.1 GB for the whole lab with Falco running. Downloads, once: about 1.3 GB for the node image and less than 0.1 GB for the rest.
 
@@ -32,7 +33,7 @@ kubectl --kubeconfig $kcfg get nodes
 
 ```powershell
 $nodes  = "clusterproof-lab-control-plane", "clusterproof-lab-worker", "clusterproof-lab-worker2"
-$images = "docker.io/falcosecurity/falco:0.45.2", "docker.io/library/alpine:3.22"
+$images = "docker.io/falcosecurity/falco:0.45.2", "docker.io/falcosecurity/falcosidekick:2.35.1", "docker.io/library/alpine:3.22"
 $tar = Join-Path $env:TEMP "cp-image.tar"
 foreach ($img in $images) {
     docker pull $img
@@ -47,7 +48,7 @@ Remove-Item $tar
 foreach ($n in $nodes) { $n; docker exec $n crictl images | Select-String "falco|alpine" }
 ```
 
-The last line must list both images under every node. A command that exits without an error has not proved anything until you see the result.
+The last line must list all three images under every node. A command that exits without an error has not proved anything until you see the result.
 
 **3. Install Falco.**
 
@@ -77,7 +78,7 @@ kubectl --kubeconfig $kcfg -n kyverno get pods
 
 Expect the admission controller and the reports controller, both Running.
 
-**5. Run ClusterProof's lab tests** (optional, about 5 minutes; they reconfigure Falco and remove it at the end). They compare the checks with known answers, including a frozen and a crashing Falco. The Kyverno cases run only if step 4 was done.
+**5. Run ClusterProof's lab tests** (optional, about 12 minutes; they reconfigure Falco and remove it at the end). They compare the checks with known answers, including a frozen Falco, a crashing one, and one whose alerts go nowhere. The Kyverno cases run only if step 4 was done.
 
 ```powershell
 $env:CLUSTERPROOF_LAB = "1"

@@ -11,9 +11,11 @@ It runs with your kubeconfig, like `kubectl`.
 | read the version, one node (for the count) and the namespace list | the report's header; which namespaces to test | always |
 | create pods, only as dry runs | is a privileged pod refused? Nothing is stored. | always |
 | create `subjectaccessreviews` | "may this account read Secrets?" The API server answers; nothing is read. | always |
-| read nodes and pods | find Falco on every node | `--canaries` |
+| read nodes, pods and Falcosidekick's deployment | find Falco on every node, and the tool that forwards its alerts | `--canaries` |
 | create one namespace (`clusterproof-<random>`), one pod per node in it, then delete that namespace. With `--canary-namespace`, only the pods. | give Falco something to detect | `--canaries` |
-| read the log of Falco's pods | did the alert appear? Only lines with this run's own tag are kept. | `--canaries` |
+| read the log of the canary pods | when did each attack start? | `--canaries` |
+| read the log of Falco's pods | did the alert appear, and when? Only lines with this run's own tag are kept, and Falco's own warning if its outputs are stuck. | `--canaries` |
+| read the counts that Falcosidekick's pods publish, and send each pod one request without an alert | were the alerts delivered? The request shows that the counting works; it is rejected and forwarded to nobody. | `--canaries` |
 
 It never reads a Secret, never runs commands in existing pods, and never changes anything that was there before.
 
@@ -23,10 +25,11 @@ It never reads a Secret, never runs commands in existing pods, and never changes
 |---|---|---|
 | **ClusterProof or a library it uses is compromised.** It would act with your rights. | Few dependencies; development and CI use exact versions checked by hash; CI has a read-only token. | If you run it as cluster admin, everything. Use the [limited account](usage.md#run-it-without-admin-rights) instead. |
 | **The right to create pods is broader than dry runs.** RBAC cannot tell them apart. | The limited account comes with a policy that refuses its pods unless they are dry runs or in its own namespace, where only pods without root are allowed. | A thief can still run such harmless-looking pods there, use your computing power, and ask which account may do what. |
+| **The right to read Falcosidekick's counts is broader than that.** RBAC can only allow reading every web page that pods in its namespace serve. | The limited account may only read, and only in Falco's namespace. | A thief can read such pages there. Without Falcosidekick, delete that rule from the file. |
 | **Attackers hide behind the canaries.** If the team learns to ignore alerts tagged `clusterproof-`, a real attack can carry that tag. | The tag is random for every run. | Never mute alerts by the tag. Check that a run really happened at that moment. |
 | **Someone fakes an alert** to make a blind detector look fine. | The tag exists only during the run. | Whoever can write to Falco's log can do it, but then Falco is already theirs. |
 | **Messages from the cluster fake the report,** with hidden terminal codes in a policy's text, for example. | Control characters are removed before printing. | The JSON report keeps the original text. |
-| **The report leaks.** It is a list of what is weak and where. | It stays on your machine; nothing is uploaded. | Treat the file like a penetration test report, also as a CI artifact. |
+| **The report leaks.** It is a list of what is weak and where. | It stays on your machine; nothing is uploaded. The addresses of alert destinations are left out, since they often contain a password. | Treat the file like a penetration test report, also as a CI artifact. |
 | **A kubeconfig from someone else.** It can name programs to run for logging in. | Nothing: this is how kubeconfigs work, for `kubectl` too. | Only use kubeconfigs you trust. |
 | **A canary run is killed halfway.** | The pods stop themselves after 90 seconds. | The empty namespace stays: `kubectl delete namespace -l app.kubernetes.io/managed-by=clusterproof` |
 

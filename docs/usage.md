@@ -32,7 +32,7 @@ To test another one, name it: `clusterproof check --context my-other-cluster`. T
 | `-n`, `--namespace NAME` | Test only this namespace. Repeat it for several. Without it, every namespace is tested except those starting with `kube-`. |
 | `--context NAME` | Use this kubeconfig context instead of the current one. |
 | `--kubeconfig FILE` | Use this kubeconfig file. |
-| `--canaries` | Also test Falco by running one small pod per node. Raises real alerts. |
+| `--canaries` | Also test Falco, and whether its alerts arrive, by running one small pod per node. Raises real alerts. |
 | `-o`, `--output FILE` | Also save the full report as JSON, with the exact commands for every fix. |
 | `--exit-code NUMBER` | End with this exit code if anything failed. |
 | `--image IMAGE` | The image named in the dry-run pods, for clusters that only accept certain registries. It is never downloaded. |
@@ -50,7 +50,7 @@ kubectl apply -f deploy/limited-account.yaml
 kubectl apply -f deploy/limited-account-falco.yaml
 ```
 
-The second file is only needed for `--canaries`. If Falco runs in another namespace than `falco`, change it in that file first.
+The second file is only needed for `--canaries`. If Falco runs in another namespace than `falco`, change it in that file first. Falcosidekick is expected in the same namespace as Falco.
 
 Then create a pass for the account and a context that uses it. These commands work in Bash and in PowerShell. The pass usually expires after an hour; to renew it, run the first command again.
 
@@ -66,7 +66,7 @@ clusterproof check --context clusterproof
 clusterproof check --context clusterproof --canaries --canary-namespace clusterproof
 ```
 
-What if someone steals that pass? They cannot read Secrets, change or delete anything of yours, or run commands in your pods. They can run pods in the namespace `clusterproof` only, without root and without access to the machine. Everywhere else a policy refuses every pod that is not a dry run.
+What if someone steals that pass? They cannot read Secrets, change or delete anything of yours, or run commands in your pods. They can run pods in the namespace `clusterproof` only, without root and without access to the machine. Everywhere else a policy refuses every pod that is not a dry run. With the second file, they can also read Falco's log and the web pages that pods in its namespace serve.
 
 ## Fix, then test again
 
@@ -109,13 +109,14 @@ Each result:
 
 | Field | Content |
 |---|---|
-| `check_id` | A stable name: `admission/privileged-pod`, `access/secret-read` or `detection/test-attacks`. |
-| `scope` | Where: `namespace/shop` or `node/worker-1`. |
+| `check_id` | A stable name: `admission/privileged-pod`, `access/secret-read`, `detection/test-attacks` or `detection/alert-delivery`. |
+| `scope` | Where: `namespace/shop`, `node/worker-1` or `destination/slack`. |
 | `verdict` | `proven`, `failed`, `inconclusive` or `skipped`. |
 | `reason` | Why, in one or two sentences. |
 | `decided_by` | What allowed or refused it, if known: a policy or a role binding. |
 | `positive_control` | The control test and whether it passed. |
 | `evidence` | The cluster's own answers or alerts. |
+| `latency_ms` | How long Falco took to report the slowest test attack, in milliseconds. |
 | `fix` | What to change (`summary`) and how (`snippet`). |
 
 ## When something goes wrong
@@ -129,4 +130,5 @@ Each result:
 | `This account may not ask what other accounts can do` | Your account may not create `subjectaccessreviews`. | Use an account that may, or accept *inconclusive* for this check. |
 | `The API server says yes even to an unknown user` | Access control seems to be switched off. | Check that the cluster runs with RBAC. This is serious. |
 | `The test pod did not run on this node: ErrImagePull` | The node cannot download the canary image. | Use `--canary-image` with an image the node can reach. |
+| `Falcosidekick's counts could not be read` | Your account may not read web pages of Falcosidekick's pods, or a firewall keeps the API server away from their port 2801. | Allow it, or accept *inconclusive* for this check. |
 | `No Falco pod anywhere logged a test attack` | Falco is blind everywhere, or it does not write alerts to its log. | Check that `stdout_output` is enabled in Falco's settings. |

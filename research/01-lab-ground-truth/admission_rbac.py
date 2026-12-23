@@ -3,6 +3,7 @@
 Research evidence, not product code. Cleans up everything it creates.
 Run: python research/01-lab-ground-truth/admission_rbac.py
 """
+
 import json
 
 from labkit import check, kubectl
@@ -55,8 +56,15 @@ rules:
 
 def dry_run(namespace, privileged):
     """Send the pod as a server-side dry run: admission runs in full, nothing is stored."""
-    code, out, err = kubectl("create", "--dry-run=server", "-n", namespace, "-f", "-",
-                             stdin=POD % str(privileged).lower())
+    code, out, err = kubectl(
+        "create",
+        "--dry-run=server",
+        "-n",
+        namespace,
+        "-f",
+        "-",
+        stdin=POD % str(privileged).lower(),
+    )
     text = (out + err).strip()
     return ("refused" if code else "allowed"), text
 
@@ -68,10 +76,16 @@ def access_review(service_account):
         "kind": "SubjectAccessReview",
         "spec": {
             "user": f"system:serviceaccount:gt-shop:{service_account}",
-            "groups": ["system:serviceaccounts", "system:serviceaccounts:gt-shop",
-                       "system:authenticated"],
-            "resourceAttributes": {"namespace": "gt-payroll", "verb": "list",
-                                   "resource": "secrets"},
+            "groups": [
+                "system:serviceaccounts",
+                "system:serviceaccounts:gt-shop",
+                "system:authenticated",
+            ],
+            "resourceAttributes": {
+                "namespace": "gt-payroll",
+                "verb": "list",
+                "resource": "secrets",
+            },
         },
     }
     _, out, _ = kubectl("create", "-f", "-", "-o", "json", stdin=json.dumps(review))
@@ -80,8 +94,13 @@ def access_review(service_account):
 
 
 def bind(name):
-    kubectl("create", "clusterrolebinding", name, "--clusterrole=gt-secret-reader",
-            "--serviceaccount=gt-shop:default")
+    kubectl(
+        "create",
+        "clusterrolebinding",
+        name,
+        "--clusterrole=gt-secret-reader",
+        "--serviceaccount=gt-shop:default",
+    )
 
 
 def main():
@@ -93,7 +112,9 @@ def main():
     verdict, text = dry_run("gt-psa-enforce", privileged=True)
     print("   ", text)
     results.append(check("A1 enforce mode, privileged pod", verdict, "refused"))
-    results.append(check("A1 refusal names Pod Security", 'violates PodSecurity "baseline' in text, True))
+    results.append(
+        check("A1 refusal names Pod Security", 'violates PodSecurity "baseline' in text, True)
+    )
     verdict, _ = dry_run("gt-psa-enforce", privileged=False)
     results.append(check("A2 enforce mode, twin without privileged", verdict, "allowed"))
     verdict, text = dry_run("gt-psa-warn", privileged=True)
@@ -113,8 +134,13 @@ def main():
     results.append(check("B2 control: an account with no binding", allowed, False))
     bind("gt-old-ci")
     _, reason = access_review("default")
-    results.append(check("B3 two bindings grant it: reason names only one",
-                         ('"gt-legacy-admin"' in reason) != ('"gt-old-ci"' in reason), True))
+    results.append(
+        check(
+            "B3 two bindings grant it: reason names only one",
+            ('"gt-legacy-admin"' in reason) != ('"gt-old-ci"' in reason),
+            True,
+        )
+    )
     kubectl("delete", "clusterrolebinding", "gt-legacy-admin")
     allowed, reason = access_review("default")
     print("   ", reason)
@@ -124,8 +150,15 @@ def main():
     results.append(check("B5 both deleted: access gone", allowed, False))
 
     kubectl("delete", "clusterrole", "gt-secret-reader")
-    kubectl("delete", "namespace", "gt-psa-enforce", "gt-psa-warn", "gt-shop", "gt-payroll",
-            "--wait=false")
+    kubectl(
+        "delete",
+        "namespace",
+        "gt-psa-enforce",
+        "gt-psa-warn",
+        "gt-shop",
+        "gt-payroll",
+        "--wait=false",
+    )
     print(f"\n{sum(results)}/{len(results)} findings match expectations")
 
 

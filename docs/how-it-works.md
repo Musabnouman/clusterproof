@@ -11,6 +11,7 @@ That is harder than it sounds, because a test can be broken too. If you press th
 | Privileged pods | a dangerous pod should be refused | the same pod, made safe, should be allowed |
 | Access to Secrets | the default account should get "no" | admins should get "yes", an unknown user "no" |
 | Falco | two test attacks should raise alerts | an ordinary action should raise none |
+| Alert delivery | every destination should accept those alerts | a request without an alert should be counted as rejected |
 
 If the control test fails, ClusterProof does not guess. The answer is *inconclusive*. This rule is built into the report format itself (`model.py`): a result that says *proven* or *failed* without a passed control test cannot be created, so no check can forget it.
 
@@ -39,7 +40,7 @@ We learned this the hard way. While building the lab, two of our own tests were 
 |---|---|
 | `cli.py` | the commands and their options |
 | `cluster.py` | the only file that talks to Kubernetes |
-| `checks/admission.py`, `access.py`, `detection.py` | one file per check |
+| `checks/admission.py`, `access.py`, `detection.py`, `delivery.py` | one file per check |
 | `model.py` | the report format, and the control-test rule |
 | `render.py` | prints the report card |
 
@@ -54,6 +55,10 @@ Each check has two halves. `check()` collects answers from the cluster. `interpr
 **Ask Kubernetes instead of reading its rules.** Access could be worked out from roles and bindings, but some clusters use other systems as well. Asking "may this account do that?" gives the answer that really counts.
 
 **Falco must hear it on the same node.** See [the checks](checks.md#does-falco-notice-an-attack-on-every-node).
+
+**Time is measured on one clock.** The clocks of two machines can differ by more than Falco's whole reaction. So the start of an attack and the alert are both read from logs that the same machine stamps.
+
+**Zero is only zero if counting works.** Falcosidekick renamed its counts in version 2.30. A tool that does not find the name it expects would see "0 alerts arrived" and call a healthy setup broken. The harmless extra request before the test rules that out.
 
 **The canary pods get no privileges.** They run without root, without a service account token, and under the strictest Pod Security level. They act on their own when they start, so ClusterProof never needs the right to run commands inside pods.
 

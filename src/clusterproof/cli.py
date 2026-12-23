@@ -1,6 +1,9 @@
 """The `clusterproof` command line."""
 
+import errno
 import json
+import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +29,18 @@ def _print_version(value: bool) -> None:
     if value:
         typer.echo(f"clusterproof {__version__}")
         raise typer.Exit()
+
+
+def _print(report: Report) -> None:
+    """Print the report card, and stop quietly when nobody reads it any more, as with `| head`."""
+    try:
+        render(report, Console())
+        sys.stdout.flush()
+    except OSError as error:
+        if error.errno not in (errno.EPIPE, errno.EINVAL):  # Windows says EINVAL for a closed pipe
+            raise
+        # Python flushes once more on exit; point that at nowhere, or it would complain again.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 @app.callback()
@@ -110,7 +125,7 @@ def check(
         target=target,
         results=results,
     )
-    render(report, Console())
+    _print(report)
     if not canaries:
         typer.echo("Falco was not tested; add --canaries to test it with harmless pods.", err=True)
     if output:
@@ -138,4 +153,4 @@ def show(
     except ValidationError as error:
         typer.echo(f"{report_file} is not a valid ClusterProof report:\n{error}", err=True)
         raise typer.Exit(code=2) from None
-    render(report, Console())
+    _print(report)

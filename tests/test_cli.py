@@ -2,6 +2,8 @@
 
 import io
 import json
+import subprocess
+import sys
 
 import pytest
 from rich.console import Console
@@ -178,3 +180,14 @@ def test_what_needs_attention_comes_first(sample_report: Report) -> None:
     text = card(sample_report)
     admission = text[text.index("ADMISSION") : text.index("RUNTIME-DETECTION")]
     assert admission.index("FAILED") < admission.index("PROVEN")
+
+
+def test_a_reader_that_stops_early_gets_no_error_page(sample_path) -> None:
+    # Like `clusterproof show report.json | head`: nobody reads our output any more.
+    command = [sys.executable, "-m", "clusterproof", "show", str(sample_path)]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S603
+    process.stdout.close()
+    errors = process.stderr.read().decode("utf-8", errors="replace")
+    process.stderr.close()
+    assert process.wait(timeout=60) == 0, errors
+    assert errors == ""

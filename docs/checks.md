@@ -99,3 +99,24 @@ Each action carries a random tag. ClusterProof reads Falco's log on that node an
 **Limits.** A destination that got nothing is not listed, because Falcosidekick only counts what it sends. Other alerts that happen during the test are counted too.
 
 **Needs** the right to get `pods/proxy` and to list deployments in Falcosidekick's namespace.
+
+## Do network policies really block traffic?
+
+`network/ingress-policy` for incoming and `network/egress-policy` for outgoing traffic, one result per node, only with `--canaries`
+
+**Why it matters.** A network policy is a wish. Kubernetes stores it and says "created", but the network plugin has to carry it out on every node. Some plugins never do, and none of them can on a node where its own pod hangs. There is no error either way.
+
+**The test.** On every node, one small pod opens two ports and another small pod keeps connecting to the ports of the next node. Then ClusterProof creates a policy that allows only one of the ports, first for incoming traffic, then for outgoing. The policies cover ClusterProof's own pods and nothing else.
+
+**The control test.** Without the policy, both ports must work. With it, the allowed one must keep working. And a third port, where nobody listens, must be reported closed the whole time. If any of this is wrong, the result is *inconclusive*.
+
+| Answer | Meaning | What to do |
+|---|---|---|
+| **Proven** | The forbidden connection was blocked on this node. | Nothing. |
+| **Failed** on all nodes | The network plugin does not enforce network policies, or that part of it is switched off. | Switch it on, or use a plugin that [supports them](https://kubernetes.io/docs/concepts/services-networking/network-policies/#prerequisites). Until then, your policies protect nothing. |
+| **Failed** on some nodes | The plugin's pod is broken there. It may still look healthy. | Restart that pod. The report has the command to find it. |
+| **Inconclusive**: … even without the test policy | Another policy or a network problem keeps the test pods apart. | Look for a policy that covers the whole cluster. |
+
+**Limits.** It shows whether policies are carried out, not whether you have the right ones. It does not try to reach your own apps.
+
+**Needs** the right to list nodes, create and delete a namespace, and create pods and network policies and read the pods' log in it.

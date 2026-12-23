@@ -12,8 +12,9 @@ It runs with your kubeconfig, like `kubectl`.
 | create pods, only as dry runs | is a privileged pod refused? Nothing is stored. | always |
 | create `subjectaccessreviews` | "may this account read Secrets?" The API server answers; nothing is read. | always |
 | read nodes, pods and Falcosidekick's deployment | find Falco on every node, and the tool that forwards its alerts | `--canaries` |
-| create one namespace (`clusterproof-<random>`), one pod per node in it, then delete that namespace. With `--canary-namespace`, only the pods. | give Falco something to detect | `--canaries` |
-| read the log of the canary pods | when did each attack start? | `--canaries` |
+| create two namespaces (`clusterproof-<random>`) with up to three pods per node, then delete them. With `--canary-namespace`, only the pods. | give Falco something to detect, and traffic to block | `--canaries` |
+| create two network policies in there, one after the other | is traffic blocked? They cover ClusterProof's own pods only. | `--canaries` |
+| read the log of those pods | when did each attack start? which connections worked? | `--canaries` |
 | read the log of Falco's pods | did the alert appear, and when? Only lines with this run's own tag are kept, and Falco's own warning if its outputs are stuck. | `--canaries` |
 | read the counts that Falcosidekick's pods publish, and send each pod one request without an alert | were the alerts delivered? The request shows that the counting works; it is rejected and forwarded to nobody. | `--canaries` |
 
@@ -31,7 +32,7 @@ It never reads a Secret, never runs commands in existing pods, and never changes
 | **Messages from the cluster fake the report,** with hidden terminal codes in a policy's text, for example. | Control characters are removed before printing. | The JSON report keeps the original text. |
 | **The report leaks.** It is a list of what is weak and where. | It stays on your machine; nothing is uploaded. The addresses of alert destinations are left out, since they often contain a password. | Treat the file like a penetration test report, also as a CI artifact. |
 | **A kubeconfig from someone else.** It can name programs to run for logging in. | Nothing: this is how kubeconfigs work, for `kubectl` too. | Only use kubeconfigs you trust. |
-| **A canary run is killed halfway.** | The pods stop themselves after 90 seconds. | The empty namespace stays: `kubectl delete namespace -l app.kubernetes.io/managed-by=clusterproof` |
+| **A canary run is killed halfway.** | The pods stop themselves after 3 minutes. | The namespaces stay: `kubectl delete namespace -l app.kubernetes.io/managed-by=clusterproof` |
 
 ## What *proven* does not mean
 

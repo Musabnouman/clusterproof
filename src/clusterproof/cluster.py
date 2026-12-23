@@ -227,6 +227,20 @@ class Cluster:
         """Really create this pod."""
         return self._create(f"/api/v1/namespaces/{namespace}/pods", manifest, dry_run=False)
 
+    def create_network_policy(self, namespace: str, name: str, spec: dict) -> Reply:
+        body = {
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "NetworkPolicy",
+            "metadata": {"name": name, "labels": {"app.kubernetes.io/managed-by": "clusterproof"}},
+            "spec": spec,
+        }
+        path = f"/apis/networking.k8s.io/v1/namespaces/{namespace}/networkpolicies"
+        return self._create(path, body, dry_run=False)
+
+    def delete_network_policy(self, namespace: str, name: str) -> None:
+        path = f"/apis/networking.k8s.io/v1/namespaces/{namespace}/networkpolicies/{name}"
+        self._request("DELETE", path)
+
     def delete_pod(self, namespace: str, name: str) -> None:
         self._request("DELETE", f"/api/v1/namespaces/{namespace}/pods/{name}")
 
@@ -235,7 +249,14 @@ class Cluster:
 
         Every line starts with the time at which the node received it.
         """
+        return self._log(namespace, pod, container, ("sinceSeconds", str(since)))
+
+    def last_log_line(self, namespace: str, pod: str, container: str) -> str | None:
+        """The newest line of the container's log, however old it is."""
+        return self._log(namespace, pod, container, ("tailLines", "1"))
+
+    def _log(self, namespace: str, pod: str, container: str, part: tuple[str, str]) -> str | None:
         path = f"/api/v1/namespaces/{namespace}/pods/{pod}/log"
-        query = (("container", container), ("sinceSeconds", str(since)), ("timestamps", "true"))
+        query = (("container", container), ("timestamps", "true"), part)
         status, _, raw = self._send("GET", path, query)
         return raw.decode("utf-8", errors="replace") if status == 200 else None

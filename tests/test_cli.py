@@ -10,7 +10,7 @@ from rich.console import Console
 from typer.testing import CliRunner
 
 from clusterproof import __version__
-from clusterproof.checks import detection
+from clusterproof.checks import camp, detection, network
 from clusterproof.cli import app
 from clusterproof.cluster import Cluster, ClusterError, Reply, Review
 from clusterproof.model import Report, Verdict
@@ -127,11 +127,12 @@ def test_check_explains_why_it_cannot_run(monkeypatch) -> None:
 
 def test_real_pods_run_only_when_asked_for(fake_cluster, monkeypatch) -> None:
     images = []
-    monkeypatch.setattr(detection, "check", lambda cluster, image, home: images.append(image) or [])
+    for module in (detection, network):
+        monkeypatch.setattr(module, "check", lambda _, image, home: images.append(image) or [])
     assert "add --canaries" in runner.invoke(app, ["check"]).output
     assert images == []
-    runner.invoke(app, ["check", "--canaries"])
-    assert images == [detection.IMAGE]
+    assert runner.invoke(app, ["check", "--canaries"]).exit_code == 0
+    assert images == [camp.IMAGE, camp.IMAGE]
 
 
 def card(report: Report) -> str:
@@ -209,12 +210,13 @@ def test_the_json_report_is_saved_even_if_printing_stops_early(
     assert Report.model_validate_json(out.read_text(encoding="utf-8")).results
 
 
-def test_a_failing_falco_check_does_not_lose_the_other_results(fake_cluster, monkeypatch) -> None:
+def test_failing_canary_checks_do_not_lose_the_other_results(fake_cluster, monkeypatch) -> None:
     def refuse(*args):
         raise ClusterError("this account may not list pods")
 
-    monkeypatch.setattr(detection, "check", refuse)
+    for module in (detection, network):
+        monkeypatch.setattr(module, "check", refuse)
     result = runner.invoke(app, ["check", "--canaries"])
     assert result.exit_code == 0
-    assert "3 of 5 proven" in result.output
-    assert "this account may not list pods" in result.output
+    assert "3 of 7 proven" in result.output
+    assert result.output.count("this account may not list pods") == 3  # Falco, and both directions

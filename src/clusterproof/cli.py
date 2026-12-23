@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from rich.console import Console
 
 from clusterproof import __version__
-from clusterproof.checks import access, admission, delivery, detection
+from clusterproof.checks import access, admission, camp, delivery, detection, network
 from clusterproof.model import Report, Target, Verdict
 from clusterproof.render import clean, render
 
@@ -84,13 +84,13 @@ def check(
         bool,
         typer.Option(
             "--canaries",
-            help="Also test Falco: run one tiny pod per node in a temporary namespace. "
-            "Raises real alerts, tagged 'clusterproof'.",
+            help="Also test Falco, its alerts, and network policies. Runs a few tiny pods per node "
+            "in temporary namespaces and raises real alerts, tagged 'clusterproof'.",
         ),
     ] = False,
     canary_image: Annotated[
         str, typer.Option(help="Image for those pods; it needs sh, nc, find and cat.")
-    ] = detection.IMAGE,
+    ] = camp.IMAGE,
     canary_namespace: Annotated[
         str | None,
         typer.Option(help="Run those pods in this existing namespace, not in a temporary one."),
@@ -112,7 +112,7 @@ def check(
     started = datetime.now(UTC)
     try:
         cluster = Cluster.connect(kubeconfig, context)
-        note = "Running canary pods; Falco will alert." if canaries else "Nothing will be created."
+        note = "Falco will raise real alerts." if canaries else "Nothing will be created."
         typer.echo(f"Testing cluster '{cluster.context}'. {note}\n", err=True)
         target = Target(
             cluster=cluster.context,
@@ -126,13 +126,19 @@ def check(
             results += pool.map(
                 lambda n: access.check(cluster, n, access.others_for(n, chosen), sure), chosen
             )
-        if canaries:
+        if canaries:  # a check that breaks here must not lose what the others found
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                traffic = pool.submit(network.check, cluster, canary_image, canary_namespace)
+                try:
+                    before = delivery.start(cluster)
+                    detected = detection.check(cluster, canary_image, canary_namespace)
+                    results += [*detected, *delivery.check(cluster, before, detected)]
+                except ClusterError as error:
+                    results.append(detection.without_nodes(Verdict.INCONCLUSIVE, f"{error}."))
             try:
-                before = delivery.start(cluster)
-                detected = detection.check(cluster, canary_image, canary_namespace)
-                results += [*detected, *delivery.check(cluster, before, detected)]
-            except ClusterError as error:  # keep what the other checks found
-                results.append(detection.without_nodes(Verdict.INCONCLUSIVE, f"{error}."))
+                results += traffic.result()
+            except ClusterError as error:
+                results += network.without_nodes(Verdict.INCONCLUSIVE, f"{error}.")
     except ClusterError as error:
         typer.echo(f"Could not test the cluster: {clean(str(error))}.", err=True)
         raise typer.Exit(code=2) from None
@@ -146,7 +152,8 @@ def check(
     )
     _print(report)
     if not canaries:
-        typer.echo("Falco was not tested; add --canaries to test it with harmless pods.", err=True)
+        note = "Falco and network policies were not tested; add --canaries to try harmless pods."
+        typer.echo(note, err=True)
     if output:
         output.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     if exit_code and report.count(Verdict.FAILED):

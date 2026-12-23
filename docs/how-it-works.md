@@ -12,6 +12,7 @@ That is harder than it sounds, because a test can be broken too. If you press th
 | Access to Secrets | the default account should get "no" | admins should get "yes", an unknown user "no" |
 | Falco | two test attacks should raise alerts | an ordinary action should raise none |
 | Alert delivery | every destination should accept those alerts | a request without an alert should be counted as rejected |
+| Network policies | a forbidden connection should fail | an allowed one should keep working, and an empty port should be seen as closed |
 
 If the control test fails, ClusterProof does not guess. The answer is *inconclusive*. This rule is built into the report format itself (`model.py`): a result that says *proven* or *failed* without a passed control test cannot be created, so no check can forget it.
 
@@ -40,7 +41,8 @@ We learned this the hard way. While building the lab, two of our own tests were 
 |---|---|
 | `cli.py` | the commands and their options |
 | `cluster.py` | the only file that talks to Kubernetes |
-| `checks/admission.py`, `access.py`, `detection.py`, `delivery.py` | one file per check |
+| `checks/admission.py`, `access.py`, `detection.py`, `delivery.py`, `network.py` | one file per check |
+| `checks/camp.py` | starts the small test pods and always removes them |
 | `model.py` | the report format, and the control-test rule |
 | `render.py` | prints the report card |
 

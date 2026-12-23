@@ -11,13 +11,12 @@ This check runs real pods and raises real alerts, so it only runs when asked for
 from __future__ import annotations
 
 import re
-import secrets
 import time
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from clusterproof.checks.admission import why_twin_refused
+from clusterproof.checks.camp import IMAGE, Camp, Refused, camp, problem, tiny_pod
 from clusterproof.model import CheckResult, Control, Evidence, Fix, PositiveControl, Verdict
 
 if TYPE_CHECKING:
@@ -26,10 +25,6 @@ if TYPE_CHECKING:
 CHECK_ID = "detection/test-attacks"
 TITLE = "Falco notices test attacks"
 SELECTOR = "app.kubernetes.io/name=falco"  # the label Falco's Helm chart puts on its pods
-IMAGE = (
-    "registry.k8s.io/e2e-test-images/busybox:1.37.0-2"
-    "@sha256:690925c6f3493b235eb590113f8c481564dcd4f1962cf7d5b321f185980721ef"
-)
 RUN_LIMIT = 90  # seconds for all canary pods to finish, including pulling the image
 LISTEN = 20  # seconds to keep reading Falco's logs after the last canary finished
 
@@ -74,52 +69,7 @@ def canary(tag: str, node: str, image: str) -> dict:
         actions.append(command.format(tag=f"{tag}-{name}"))
     actions.append(QUIET.format(tag=f"{tag}-quiet"))
     script = "; ".join(["sleep 1", *actions, "sleep 1", "exit 0"])
-    return {
-        "apiVersion": "v1",
-        "kind": "Pod",
-        "metadata": {"name": tag, "labels": {"app.kubernetes.io/managed-by": "clusterproof"}},
-        "spec": {
-            "restartPolicy": "Never",
-            "activeDeadlineSeconds": RUN_LIMIT,  # a stuck canary stops itself
-            "automountServiceAccountToken": False,
-            "terminationGracePeriodSeconds": 0,
-            "tolerations": [{"operator": "Exists"}],  # reserved nodes need testing the most
-            "affinity": {
-                "nodeAffinity": {
-                    "requiredDuringSchedulingIgnoredDuringExecution": {
-                        "nodeSelectorTerms": [
-                            {
-                                "matchFields": [
-                                    {"key": "metadata.name", "operator": "In", "values": [node]}
-                                ]
-                            }
-                        ]
-                    }
-                }
-            },
-            "securityContext": {
-                "runAsNonRoot": True,
-                "runAsUser": 65532,
-                "seccompProfile": {"type": "RuntimeDefault"},
-            },
-            "containers": [
-                {
-                    "name": "canary",
-                    "image": image,
-                    "command": ["sh", "-c", script],
-                    "securityContext": {
-                        "allowPrivilegeEscalation": False,
-                        "readOnlyRootFilesystem": True,
-                        "capabilities": {"drop": ["ALL"]},
-                    },
-                    "resources": {
-                        "requests": {"cpu": "10m", "memory": "16Mi"},
-                        "limits": {"cpu": "100m", "memory": "32Mi"},
-                    },
-                }
-            ],
-        },
-    }
+    return tiny_pod(tag, node, image, script)
 
 
 def interpret(seen: Observation) -> CheckResult:
@@ -290,23 +240,6 @@ def _down(pod: dict) -> str | None:
     return f"still starting ({status.get('phase', 'unknown')})"
 
 
-def _problem(pod: dict | None) -> str | None:
-    """Why a canary pod did not do its job; None when it did."""
-    if pod is None:
-        return "it disappeared"
-    status = pod["status"]
-    if status.get("phase") == "Succeeded":
-        return None
-    for container in status.get("containerStatuses") or []:
-        waiting = (container.get("state") or {}).get("waiting") or {}
-        if waiting.get("reason"):
-            return f"{waiting['reason']} ({waiting.get('message', 'no details')[:150]})"
-    for condition in status.get("conditions") or []:
-        if condition["type"] == "PodScheduled" and condition["status"] == "False":
-            return f"it could not be scheduled ({condition.get('message', '')[:150]})"
-    return f"it ended as {status.get('phase', 'unknown')}"
-
-
 def hangs(result: CheckResult) -> bool:
     """Does this result say that Falco is stuck on one of its outputs?"""
     return any(BLOCKED in (proof.detail or "") for proof in result.evidence)
@@ -333,77 +266,53 @@ def check(cluster: Cluster, image: str = IMAGE, namespace: str | None = None) ->
     if not falco:
         reason = f"No Falco pods found (looked for the label {SELECTOR})."
         return [without_nodes(Verdict.SKIPPED, reason)]
-    nodes = cluster.nodes()
-    run = f"clusterproof-{secrets.token_hex(4)}"
-    tags = {node.name: f"{run}-{index}" for index, node in enumerate(nodes)}
-    labels = {
-        "app.kubernetes.io/managed-by": "clusterproof",
-        "pod-security.kubernetes.io/enforce": "restricted",  # the strictest level, for our pods too
-    }
-    home = namespace or run
-    if not namespace:
-        created = cluster.create_namespace(run, labels)
-        if not created.allowed:
-            reason = f"The temporary namespace was refused: {why_twin_refused(created.message)}."
-            return [without_nodes(Verdict.INCONCLUSIVE, reason)]
-    started = time.monotonic()
     try:
-        refused = {}
-        for node in nodes:
-            reply = cluster.create_pod(home, canary(tags[node.name], node.name, image))
-            if not reply.allowed:
-                refused[node.name] = why_twin_refused(reply.message)
-        pods = _wait_for_canaries(cluster, home, run, len(nodes) - len(refused))
-        logs = _listen(cluster, falco, tags, started)
-        since = int(time.monotonic() - started) + 5
-        shots = {tag: cluster.pod_log(home, tag, "canary", since) for tag in tags.values()}
-    finally:
-        if namespace:
-            for tag in tags.values():
-                cluster.delete_pod(namespace, tag)
-        else:
-            cluster.delete_namespace(run)
+        with camp(cluster, namespace) as home:
+            return [interpret(seen) for seen in _observe(home, falco, image)]
+    except Refused as error:
+        return [without_nodes(Verdict.INCONCLUSIVE, str(error))]
+
+
+def _observe(home: Camp, falco: dict[str, dict], image: str) -> list[Observation]:
+    cluster = home.cluster
+    nodes = cluster.nodes()
+    tags = {node.name: f"{home.run}-{index}" for index, node in enumerate(nodes)}
+    started = time.monotonic()
+    refused = {}
+    for node in nodes:
+        if why := home.start(canary(tags[node.name], node.name, image)):
+            refused[node.name] = why
+    waiting = {tag for name, tag in tags.items() if name not in refused}
+    ended = ("Succeeded", "Failed")
+    pods = home.wait(waiting, lambda pod: pod["status"].get("phase") in ended, RUN_LIMIT)
+    logs = _listen(cluster, falco, tags, started)
+    since = int(time.monotonic() - started) + 5
+    shots = {tag: cluster.pod_log(home.namespace, tag, "canary", since) for tag in tags.values()}
 
     attacks = [f"{tag}-{name}" for tag in tags.values() for name in ATTACKS]
-    results = []
+    observed = []
     for node in nodes:
         tag, log = tags[node.name], logs.get(node.name)
         elsewhere = [text for name, text in logs.items() if name != node.name and text]
-        results.append(
-            interpret(
-                Observation(
-                    node=node.name,
-                    taints=node.taints,
-                    falco_pod=falco[node.name]["metadata"]["name"] if node.name in falco else None,
-                    falco_down=_down(falco[node.name]) if node.name in falco else None,
-                    falco_elsewhere=len([name for name in falco if name != node.name]),
-                    problem=refused.get(node.name) or _problem(pods.get(tag)),
-                    log_readable=log is not None,
-                    alerts={n: line for n in ATTACKS if (line := _find(log, f"{tag}-{n}"))},
-                    quiet_alert=_find(log, f"{tag}-quiet"),
-                    blocked=_find(log, BLOCKED),
-                    started={
-                        n: line for n in ATTACKS if (line := _find(shots[tag], f"{START}{tag}-{n}"))
-                    },
-                    others_reported=any(attack in text for attack in attacks for text in elsewhere),
-                )
+        observed.append(
+            Observation(
+                node=node.name,
+                taints=node.taints,
+                falco_pod=falco[node.name]["metadata"]["name"] if node.name in falco else None,
+                falco_down=_down(falco[node.name]) if node.name in falco else None,
+                falco_elsewhere=len([name for name in falco if name != node.name]),
+                problem=refused.get(node.name) or problem(pods.get(tag), "Succeeded"),
+                log_readable=log is not None,
+                alerts={n: line for n in ATTACKS if (line := _find(log, f"{tag}-{n}"))},
+                quiet_alert=_find(log, f"{tag}-quiet"),
+                blocked=_find(log, BLOCKED) or _stuck_before(cluster, falco.get(node.name)),
+                started={
+                    n: line for n in ATTACKS if (line := _find(shots[tag], f"{START}{tag}-{n}"))
+                },
+                others_reported=any(attack in text for attack in attacks for text in elsewhere),
             )
         )
-    return results
-
-
-def _wait_for_canaries(
-    cluster: Cluster, namespace: str, run: str, expected: int
-) -> dict[str, dict]:
-    """This run's canary pods by name, once all have ended or time is up."""
-    deadline = time.monotonic() + RUN_LIMIT
-    while True:
-        found = {pod["metadata"]["name"]: pod for pod in cluster.pods(namespace=namespace)}
-        pods = {name: pod for name, pod in found.items() if name.startswith(f"{run}-")}
-        ended = [p for p in pods.values() if p["status"].get("phase") in ("Succeeded", "Failed")]
-        if len(ended) >= expected or time.monotonic() > deadline:
-            return pods
-        time.sleep(1)
+    return observed
 
 
 def _listen(
@@ -427,6 +336,15 @@ def _listen(
         if complete or time.monotonic() > deadline:
             return logs
         time.sleep(1)
+
+
+def _stuck_before(cluster: Cluster, falco: dict | None) -> str | None:
+    """A Falco that already hung when the run began writes nothing any more, so its complaint is
+    still the last line of its log."""
+    if falco is None:
+        return None
+    meta = falco["metadata"]
+    return _find(cluster.last_log_line(meta["namespace"], meta["name"], "falco"), BLOCKED)
 
 
 def _find(log: str | None, tag: str) -> str | None:

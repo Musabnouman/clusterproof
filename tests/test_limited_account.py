@@ -37,6 +37,8 @@ def test_the_account_has_exactly_these_rights() -> None:
             ("pods", "list"),
             ("pods", "delete"),
             ("pods/log", "get"),
+            ("networkpolicies", "create"),
+            ("networkpolicies", "delete"),
         },
     }
     assert rights("limited-account-falco.yaml") == {

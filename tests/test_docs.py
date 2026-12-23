@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from typer.main import get_command
 
-from clusterproof.checks import access, admission, delivery, detection
+from clusterproof.checks import access, admission, delivery, detection, network
 from clusterproof.cli import app
 from clusterproof.model import Report, Verdict
 
@@ -55,6 +55,8 @@ def test_every_check_has_a_section() -> None:
     page = read("docs/checks.md")
     for check in (admission, access, detection, delivery):
         assert f"`{check.CHECK_ID}`" in page
+    for check_id, _ in network.CHECKS.values():
+        assert f"`{check_id}`" in page
 
 
 def test_the_messages_in_the_help_table_are_the_real_ones() -> None:

@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from clusterproof.checks import detection
+from clusterproof.checks import camp, detection
 from clusterproof.checks.detection import ATTACKS, Observation, canary, interpret
 from clusterproof.cluster import Cluster, ClusterError, Node, Reply
 from clusterproof.model import Verdict
@@ -84,7 +84,7 @@ def test_a_canary_needs_no_root_and_reaches_reserved_nodes() -> None:
     assert spec["automountServiceAccountToken"] is False
     assert spec["tolerations"] == [{"operator": "Exists"}]
     assert "gpu-1" in json.dumps(spec["affinity"])
-    assert spec["activeDeadlineSeconds"] <= detection.RUN_LIMIT
+    assert spec["activeDeadlineSeconds"] <= camp.LIFETIME
 
 
 def test_every_test_action_carries_its_own_tag() -> None:
@@ -166,6 +166,9 @@ class FakeCluster:
             return self.canary_log(pod)
         return log_of(script_of(self.created[0]))
 
+    def last_log_line(self, namespace: str, pod: str, container: str) -> str:
+        return "2026-12-23T14:40:00Z Opening 'syscall' source with modern BPF probe."
+
     def canary_log(self, pod: str) -> str | None:
         """None for a pod that does not exist, like the real one."""
         logs = {m["metadata"]["name"]: own_log_of(script_of(m)) for m in self.created}
@@ -192,7 +195,8 @@ class Clock:
 
 @pytest.fixture(autouse=True)
 def fast_clock(monkeypatch) -> None:
-    monkeypatch.setattr(detection, "time", Clock())
+    for module in (camp, detection):
+        monkeypatch.setattr(module, "time", Clock())
 
 
 def test_check_judges_each_node_and_removes_its_namespace() -> None:
@@ -235,6 +239,16 @@ class SharedKernel(FakeCluster):
         if pod == "falco-two":
             return ""
         return "\n".join(log_of(script_of(m), self.noisy) for m in self.created)
+
+
+def test_a_falco_that_was_stuck_before_the_run_is_recognized(monkeypatch) -> None:
+    cluster = SharedKernel()  # nothing new in the log of falco-two
+    last_words = {"falco-two": f"2026-12-23T14:42:19Z {STUCK}"}
+    monkeypatch.setattr(cluster, "last_log_line", lambda ns, pod, container: last_words.get(pod))
+    results = {r.scope: r for r in detection.check(cluster)}
+    assert results["node/one"].verdict is Verdict.PROVEN
+    assert "holds back every alert" in results["node/two"].reason
+    assert "14:42:19" in results["node/two"].evidence[0].detail  # since when
 
 
 def test_only_the_falco_on_the_same_node_counts() -> None:

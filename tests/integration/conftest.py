@@ -28,6 +28,31 @@ def pytest_collection_modifyitems(items) -> None:
                 item.add_marker(pytest.mark.skip(reason="set CLUSTERPROOF_LAB=1 to use the lab"))
 
 
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport():
+    """Keep the evidence of a failure: the next test changes the cluster."""
+    report = yield
+    if report.failed:
+        report.sections.append(("The cluster at that moment", snapshot()))
+    return report
+
+
+def snapshot() -> str:
+    logs = ("logs", "--namespace", "falco", "--all-containers", "--prefix", "--timestamps")
+    questions = [
+        ("get", "pods,networkpolicies", "--all-namespaces", "--output", "wide"),
+        ("get", "events", "--all-namespaces", "--sort-by", ".lastTimestamp"),
+        (*logs, "--tail", "80", "--selector", "app.kubernetes.io/name=falco"),
+        (*logs, "--tail", "40", "--selector", "app.kubernetes.io/name=falcosidekick"),
+    ]
+    answers = [run("kubectl", "--context", CONTEXT, *question) for question in questions]
+    # Alerts are long, and events many: the start of a line and the end of a list say enough.
+    return "\n\n".join(
+        "\n".join(line[:400] for line in (answer.stdout or answer.stderr).splitlines()[-160:])
+        for answer in answers
+    )
+
+
 def run(*command: str, stdin: str | None = None) -> subprocess.CompletedProcess:
     env = {**os.environ, "KUBECONFIG": KUBECONFIG}
     return subprocess.run(command, input=stdin, env=env, capture_output=True, text=True)

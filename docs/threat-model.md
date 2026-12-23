@@ -12,7 +12,7 @@ It runs with your kubeconfig, like `kubectl`.
 | create pods, only as dry runs | is a privileged pod refused? Nothing is stored. | always |
 | create `subjectaccessreviews` | "may this account read Secrets?" The API server answers; nothing is read. | always |
 | read nodes and pods | find Falco on every node | `--canaries` |
-| create one namespace (`clusterproof-<random>`), one pod per node in it, then delete that namespace | give Falco something to detect | `--canaries` |
+| create one namespace (`clusterproof-<random>`), one pod per node in it, then delete that namespace. With `--canary-namespace`, only the pods. | give Falco something to detect | `--canaries` |
 | read the log of Falco's pods | did the alert appear? Only lines with this run's own tag are kept. | `--canaries` |
 
 It never reads a Secret, never runs commands in existing pods, and never changes anything that was there before.
@@ -21,8 +21,8 @@ It never reads a Secret, never runs commands in existing pods, and never changes
 
 | Risk | What reduces it | What remains |
 |---|---|---|
-| **ClusterProof or a library it uses is compromised.** It would act with your rights. | Few dependencies; development and CI use exact versions checked by hash; CI has a read-only token. | If you run it as cluster admin, everything. Prefer an account that may only make the requests above. |
-| **The right to create pods is broader than dry runs.** RBAC cannot tell them apart, so a stolen ClusterProof account could create real pods. | Nothing yet. | Planned for the in-cluster mode: a ValidatingAdmissionPolicy that refuses that account's requests unless they are dry runs. |
+| **ClusterProof or a library it uses is compromised.** It would act with your rights. | Few dependencies; development and CI use exact versions checked by hash; CI has a read-only token. | If you run it as cluster admin, everything. Use the [limited account](usage.md#run-it-without-admin-rights) instead. |
+| **The right to create pods is broader than dry runs.** RBAC cannot tell them apart. | The limited account comes with a policy that refuses its pods unless they are dry runs or in its own namespace, where only pods without root are allowed. | A thief can still run such harmless-looking pods there, use your computing power, and ask which account may do what. |
 | **Attackers hide behind the canaries.** If the team learns to ignore alerts tagged `clusterproof-`, a real attack can carry that tag. | The tag is random for every run. | Never mute alerts by the tag. Check that a run really happened at that moment. |
 | **Someone fakes an alert** to make a blind detector look fine. | The tag exists only during the run. | Whoever can write to Falco's log can do it, but then Falco is already theirs. |
 | **Messages from the cluster fake the report,** with hidden terminal codes in a policy's text, for example. | Control characters are removed before printing. | The JSON report keeps the original text. |

@@ -37,8 +37,36 @@ To test another one, name it: `clusterproof check --context my-other-cluster`. T
 | `--exit-code NUMBER` | End with this exit code if anything failed. |
 | `--image IMAGE` | The image named in the dry-run pods, for clusters that only accept certain registries. It is never downloaded. |
 | `--canary-image IMAGE` | The image the canary pods run. It needs `sh`, `nc`, `find` and `cat`. |
+| `--canary-namespace NAME` | Run the canary pods in this existing namespace instead of a temporary one. Only those pods are removed from it. |
 
 Two more commands: `clusterproof show FILE` prints a saved report, and `clusterproof schema` prints a machine-readable description of the report format.
+
+## Run it without admin rights
+
+ClusterProof does not need an admin. [`deploy/limited-account.yaml`](../deploy/limited-account.yaml) creates an account that can do what the checks need and little else. An admin applies it once:
+
+```shell
+kubectl apply -f deploy/limited-account.yaml
+kubectl apply -f deploy/limited-account-falco.yaml
+```
+
+The second file is only needed for `--canaries`. If Falco runs in another namespace than `falco`, change it in that file first.
+
+Then create a pass for the account and a context that uses it. These commands work in Bash and in PowerShell. The pass usually expires after an hour; to renew it, run the first command again.
+
+```shell
+kubectl config set-credentials clusterproof --token="$(kubectl create token clusterproof --namespace clusterproof)"
+kubectl config set-context clusterproof --cluster="$(kubectl config view --minify --output jsonpath='{.clusters[0].name}')" --user=clusterproof
+```
+
+Your current context does not change. Now test with the limited account:
+
+```shell
+clusterproof check --context clusterproof
+clusterproof check --context clusterproof --canaries --canary-namespace clusterproof
+```
+
+What if someone steals that pass? They cannot read Secrets, change or delete anything of yours, or run commands in your pods. They can run pods in the namespace `clusterproof` only, without root and without access to the machine. Everywhere else a policy refuses every pod that is not a dry run.
 
 ## Fix, then test again
 

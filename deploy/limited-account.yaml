@@ -1,0 +1,101 @@
+# An account for ClusterProof with only the rights it needs, so nobody has to run it as an admin.
+#
+#   kubectl apply -f deploy/limited-account.yaml
+#
+# How to use it: docs/usage.md, "Run it without admin rights".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: clusterproof
+  labels:
+    # Whatever runs here must meet the strictest Pod Security level: no root, no host access.
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: clusterproof
+  namespace: clusterproof
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: clusterproof
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces", "nodes"] # which places are there to test?
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods"] # for the dry runs; the policy below refuses everything else
+    verbs: ["create"]
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["subjectaccessreviews"] # "may this account read Secrets?"
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: clusterproof
+subjects:
+  - kind: ServiceAccount
+    name: clusterproof
+    namespace: clusterproof
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: clusterproof
+---
+# Kubernetes cannot grant "create pods, but only as dry runs". This policy adds that limit:
+# this account may create real pods in its own namespace only.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: clusterproof-dry-runs-only
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: only-the-clusterproof-account
+      expression: request.userInfo.username == 'system:serviceaccount:clusterproof:clusterproof'
+  validations:
+    - expression: request.namespace == 'clusterproof' || (has(request.dryRun) && request.dryRun)
+      message: ClusterProof's account may only create pods as dry runs outside its own namespace.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: clusterproof-dry-runs-only
+spec:
+  policyName: clusterproof-dry-runs-only
+  validationActions: ["Deny"]
+---
+# For `check --canaries`: run and remove test pods, in this namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: clusterproof-canaries
+  namespace: clusterproof
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: clusterproof-canaries
+  namespace: clusterproof
+subjects:
+  - kind: ServiceAccount
+    name: clusterproof
+    namespace: clusterproof
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: clusterproof-canaries

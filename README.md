@@ -68,6 +68,7 @@ ClusterProof never says *proven* or *failed* without a control test that passed.
 
 - **`check` changes nothing.** Its pods are dry runs: Kubernetes judges them and answers, but creates nothing.
 - **`check --canaries` runs one small pod per node** for a few seconds, without root or any permissions, in a temporary namespace that is deleted afterwards. Falco will raise **real alerts**, tagged `clusterproof-`. Tell whoever receives them first.
+- **It does not need admin rights.** A [limited account](docs/usage.md#run-it-without-admin-rights) is included.
 - **The report lists your weak spots.** It stays on your machine; treat it as confidential.
 
 Every request ClusterProof makes, and how it could be abused: [docs/threat-model.md](docs/threat-model.md).

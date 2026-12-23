@@ -1,0 +1,30 @@
+# Only for `check --canaries`: lets ClusterProof's limited account find Falco and read its log.
+# If Falco does not run in the namespace "falco", change the two lines marked below.
+#
+#   kubectl apply -f deploy/limited-account-falco.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: clusterproof-reads-falco
+  namespace: falco # Falco's namespace
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: clusterproof-reads-falco
+  namespace: falco # Falco's namespace
+subjects:
+  - kind: ServiceAccount
+    name: clusterproof
+    namespace: clusterproof
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: clusterproof-reads-falco

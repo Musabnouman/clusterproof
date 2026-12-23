@@ -18,15 +18,19 @@ We learned this the hard way. While building the lab, two of our own tests were 
 
 ## What happens during a check
 
-```mermaid
-flowchart TD
-    A["clusterproof check"] --> B["The check sends its test and its control test"]
-    B --> C["The cluster answers: allowed, refused, or an alert"]
-    C --> D{"Did the control test pass?"}
-    D -- no --> E["INCONCLUSIVE"]
-    D -- yes --> F{"Did the protection react?"}
-    F -- yes --> G["PROVEN, and what reacted"]
-    F -- no --> H["FAILED, and how to fix it"]
+```text
+        the test and its control test
+                      |
+          Did the control test pass?
+             |                  |
+             no                yes
+             |                  |
+       INCONCLUSIVE    Did the protection react?
+                          |            |
+                         yes           no
+                          |            |
+                       PROVEN        FAILED
+              (and what reacted)   (and how to fix it)
 ```
 
 ## The code

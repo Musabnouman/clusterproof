@@ -43,7 +43,7 @@ No cluster at hand? Clone this repository and look at the example, or build the 
 clusterproof show docs/examples/report.json
 ```
 
-More options, CI and the JSON report: [docs/usage.md](docs/usage.md).
+More options, CI and the JSON report: [docs/usage.md](docs/usage.md). To let it test every hour and warn you when a protection breaks: [docs/schedule.md](docs/schedule.md).
 
 ## What it tests
 
@@ -80,7 +80,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 
 ## Limits
 
-- It is young. It has been tested in a local lab, not yet on cloud clusters.
+- It is young. It is tested on small practice clusters, on a laptop and on GitHub's machines, not yet on cloud clusters.
 - Falco is the only intrusion detector it knows.
 - *Proven* means one specific test got the right reaction at that moment. It does not mean every attack is stopped.
 - It does not replace scanners such as [Trivy](https://github.com/aquasecurity/trivy) or [Kubescape](https://github.com/kubescape/kubescape). They find known weaknesses in images and settings; ClusterProof tells you whether your defences react.
@@ -90,6 +90,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 | Read this | To |
 |---|---|
 | [Using ClusterProof](docs/usage.md) | install it, choose a cluster, use it in CI, read the JSON report, solve problems |
+| [Run it on a schedule](docs/schedule.md) | let it test every hour, and get a warning when a protection breaks |
 | [The checks](docs/checks.md) | see what each check does and what its answers mean |
 | [How it works](docs/how-it-works.md) | understand the design and the reasons behind it |
 | [Threat model](docs/threat-model.md) | see everything it does to a cluster, and the risks |
@@ -102,8 +103,8 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 - [x] Dangerous pods, access to Secrets and other rights, strangers, Falco on every node
 - [x] Do alerts reach their destination, and how fast does Falco react?
 - [x] Do network policies really block traffic, on every node?
-- [ ] `watch`: run inside the cluster on a schedule and warn when a protection breaks
-- [ ] `ci`: test a policy change in a throwaway cluster before it is merged
+- [x] Run inside the cluster on a schedule, and warn when a protection breaks
+- [ ] A ready-made GitHub Action: test a policy change in a throwaway cluster before it is merged
 - [ ] A benchmark: which tools notice when a protection silently stops?
 
 ## Security

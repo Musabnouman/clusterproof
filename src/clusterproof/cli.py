@@ -8,14 +8,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from itertools import chain
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 import typer
 from pydantic import ValidationError
 from rich.console import Console
 
-from clusterproof import __version__
+from clusterproof import __version__, notify
 from clusterproof.checks import access, admission, camp, delivery, detection, network
+from clusterproof.compare import worse
 from clusterproof.model import Report, Target, Verdict
 from clusterproof.render import clean, render
 
@@ -43,10 +44,39 @@ def _mute() -> None:
     os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
-def _print(report: Report) -> None:
+def _load(path: Path) -> Report:
+    """Read a saved report. Raises ValueError with an explanation."""
+    try:
+        return Report.model_validate_json(path.read_bytes())
+    except OSError as error:
+        raise ValueError(f"{path} cannot be read ({error.strerror}).") from None
+    except ValidationError as error:
+        raise ValueError(f"{path} is not a valid ClusterProof report:\n{error}") from None
+
+
+def _stop(why: str, webhook: str | None = None) -> NoReturn:
+    """End because the checks could not run. That is worth a warning too: silence would look like
+    good news."""
+    typer.echo(why, err=True)
+    if webhook:
+        _warn(webhook, "ClusterProof could not run its checks. The log of this run says why.")
+    raise typer.Exit(code=2)
+
+
+def _warn(webhook: str, message: str) -> bool:
+    """Send a warning. Returns False if it got lost, and says so."""
+    try:
+        notify.send(webhook, message)
+    except notify.NotSent as error:
+        typer.echo(f"The warning could not be sent: {error}.", err=True)
+        return False
+    return True
+
+
+def _print(report: Report, baseline: Report | None = None) -> None:
     """Print the report card; go on quietly when nobody reads it any more, as with `| head`."""
     try:
-        render(report, _Output())
+        render(report, _Output(), baseline)
         sys.stdout.flush()
     except OSError as error:
         if error.errno not in (errno.EPIPE, errno.EINVAL):  # Windows says EINVAL for a closed pipe
@@ -99,8 +129,24 @@ def check(
     output: Annotated[
         Path | None, typer.Option("--output", "-o", help="Also save the full report as JSON.")
     ] = None,
+    baseline: Annotated[
+        Path | None,
+        typer.Option(help="An earlier report. Also say what got worse since."),
+    ] = None,
+    webhook: Annotated[
+        str | None,
+        typer.Option(
+            envvar="CLUSTERPROOF_WEBHOOK",
+            show_envvar=True,
+            help="Chat webhook (Slack and similar) for a warning if a check failed, or with "
+            "--baseline, if anything got worse. The address is a secret: better set the variable.",
+        ),
+    ] = None,
     exit_code: Annotated[
-        int, typer.Option(help="Exit with this code if any check failed, for use in CI.")
+        int,
+        typer.Option(
+            help="Exit with this code if a check failed, or with --baseline, if anything got worse."
+        ),
     ] = 0,
 ) -> None:
     """Test a cluster's security controls.
@@ -110,6 +156,10 @@ def check(
     # Loaded only here: the Kubernetes client takes seconds to import, and other commands need none.
     from clusterproof.cluster import Cluster, ClusterError
 
+    try:
+        earlier = _load(baseline) if baseline else None
+    except ValueError as error:
+        _stop(str(error), webhook)
     started = datetime.now(UTC)
     try:
         cluster = Cluster.connect(kubeconfig, context)
@@ -143,8 +193,7 @@ def check(
             except ClusterError as error:
                 results += network.without_nodes(Verdict.INCONCLUSIVE, f"{error}.")
     except ClusterError as error:
-        typer.echo(f"Could not test the cluster: {clean(str(error))}.", err=True)
-        raise typer.Exit(code=2) from None
+        _stop(f"Could not test the cluster: {clean(str(error)).rstrip('.')}.", webhook)
 
     report = Report(
         tool_version=__version__,
@@ -153,13 +202,17 @@ def check(
         target=target,
         results=results,
     )
-    _print(report)
+    _print(report, earlier)
     if not canaries:
         note = "Falco and network policies were not tested; add --canaries to try harmless pods."
         typer.echo(note, err=True)
     if output:
         output.write_text(report.model_dump_json(indent=2), encoding="utf-8")
-    if exit_code and report.count(Verdict.FAILED):
+    failed = [result for result in report.results if result.verdict is Verdict.FAILED]
+    bad = worse(report, earlier) if earlier else failed
+    if webhook and bad and not _warn(webhook, notify.text(report, bad, compared=bool(earlier))):
+        raise typer.Exit(code=2)  # a warning that got lost must not go unnoticed
+    if exit_code and bad:
         raise typer.Exit(code=exit_code)
 
 
@@ -178,8 +231,6 @@ def show(
 ) -> None:
     """Print a saved report as a report card."""
     try:
-        report = Report.model_validate_json(report_file.read_bytes())
-    except ValidationError as error:
-        typer.echo(f"{report_file} is not a valid ClusterProof report:\n{error}", err=True)
-        raise typer.Exit(code=2) from None
-    _print(report)
+        _print(_load(report_file))
+    except ValueError as error:
+        _stop(str(error))

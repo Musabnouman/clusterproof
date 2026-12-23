@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [admission, access, network, detection, delivery, limited_account]
+        part: [admission, access, network, detection, delivery, limited_account, schedule]
     env:
       KUBECONFIG: /home/runner/.kube/clusterproof-lab.yaml
       CLUSTERPROOF_LAB: "1" # without this the lab tests are skipped

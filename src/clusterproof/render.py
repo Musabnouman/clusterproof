@@ -1,10 +1,13 @@
 """The report card: a Report printed for people."""
 
+from datetime import UTC
+
 from rich.console import Console
 from rich.markup import escape
 from rich.padding import Padding
 from rich.table import Table
 
+from clusterproof.compare import worse
 from clusterproof.model import CheckResult, Control, Report, Verdict
 
 # A word for every verdict as well as a colour, so the card still reads without colour.
@@ -102,8 +105,9 @@ def _details(results: list[CheckResult]) -> str:
     return "\n".join(lines)
 
 
-def render(report: Report, console: Console) -> None:
-    """Print the results grouped by kind of control, then a one-line summary.
+def render(report: Report, console: Console, baseline: Report | None = None) -> None:
+    """Print the results grouped by kind of control, then a one-line summary, and what got worse
+    since the baseline if there is one.
 
     Every piece of text that comes from a cluster or a file goes through _plain first.
     """
@@ -140,3 +144,16 @@ def render(report: Report, console: Console) -> None:
         console.print(
             "[dim]Exact commands for every fix are in the JSON report: --output report.json[/dim]"
         )
+    if baseline:
+        _render_worse(worse(report, baseline), baseline, console)
+
+
+def _render_worse(news: list[CheckResult], baseline: Report, console: Console) -> None:
+    when = f"{baseline.started_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
+    if not news:
+        console.print(f"[green]Nothing is worse than in the report of {when}.[/green]")
+        return
+    console.print(f"[bold red]{len(news)} worse than in the report of {when}:[/bold red]")
+    for result in news:
+        where = f" ({_plain(result.scope)})" if result.scope else ""
+        console.print(f"  {result.verdict.value.upper()}  {_plain(result.title)}{where}")

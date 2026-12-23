@@ -1,0 +1,129 @@
+# Runs ClusterProof inside the cluster: the quick checks every hour, and once a day also the ones
+# with real pods. A run fails if anything is worse than in the report you accepted, or if the checks
+# could not run at all.
+#
+#   kubectl apply -f deploy/schedule.yaml
+#
+# Apply deploy/limited-account.yaml and limited-account-falco.yaml first. The whole setup, step by
+# step: docs/schedule.md
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: clusterproof-hourly
+  namespace: clusterproof
+spec:
+  schedule: "17 * * * *" # not on the hour, when everything else starts too
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # do not hide a failure by trying again
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: clusterproof
+          automountServiceAccountToken: true # its pass for the API server, with the limited rights
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: clusterproof
+              image: ghcr.io/musabnouman/clusterproof:0.1.0
+              args:
+                - check
+                - --baseline=/accepted/report.json
+                - --exit-code=1
+              env:
+                - name: CLUSTERPROOF_WEBHOOK # for warnings in a chat channel, if this Secret exists
+                  valueFrom:
+                    secretKeyRef:
+                      name: clusterproof-webhook
+                      key: address
+                      optional: true
+              volumeMounts:
+                - name: accepted
+                  mountPath: /accepted
+                  readOnly: true
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 256Mi
+          volumes:
+            - name: accepted
+              configMap:
+                name: clusterproof-accepted
+                optional: true # without it the run starts anyway and says what is missing
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: clusterproof-daily
+  namespace: clusterproof
+spec:
+  schedule: "43 9 * * *" # in working hours (UTC), because this one raises real alerts
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # do not hide a failure by trying again
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: clusterproof
+          automountServiceAccountToken: true # its pass for the API server, with the limited rights
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: clusterproof
+              image: ghcr.io/musabnouman/clusterproof:0.1.0
+              args:
+                - check
+                - --canaries
+                - --canary-namespace=clusterproof
+                - --baseline=/accepted/report.json
+                - --exit-code=1
+              env:
+                - name: CLUSTERPROOF_WEBHOOK # for warnings in a chat channel, if this Secret exists
+                  valueFrom:
+                    secretKeyRef:
+                      name: clusterproof-webhook
+                      key: address
+                      optional: true
+              volumeMounts:
+                - name: accepted
+                  mountPath: /accepted
+                  readOnly: true
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 256Mi
+          volumes:
+            - name: accepted
+              configMap:
+                name: clusterproof-accepted
+                optional: true # without it the run starts anyway and says what is missing

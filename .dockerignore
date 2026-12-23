@@ -1,0 +1,5 @@
+# Send only what the image needs.
+*
+!requirements.txt
+!src/clusterproof
+**/__pycache__

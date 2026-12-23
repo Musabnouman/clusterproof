@@ -10,12 +10,15 @@ requests here do not need it.
 """
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from kubernetes import config
 from kubernetes.client.api_client import ApiClient
+from kubernetes.client.configuration import Configuration
+from kubernetes.config import kube_config
 from urllib3.exceptions import HTTPError
 
 TIMEOUT = 30  # seconds per request; a policy webhook may take up to 10 on its own
@@ -55,6 +58,15 @@ def parse_warnings(header: str | None) -> tuple[str, ...]:
     return tuple(text.replace('\\"', '"') for text in found)
 
 
+def _in_a_pod() -> bool:
+    return "KUBERNETES_SERVICE_HOST" in os.environ
+
+
+def _kubeconfig_exists() -> bool:
+    files = kube_config.KUBE_CONFIG_DEFAULT_LOCATION.split(os.pathsep)
+    return any(Path(file).expanduser().is_file() for file in files if file)
+
+
 class Cluster:
     """One connection, with only the calls the checks need."""
 
@@ -64,7 +76,12 @@ class Cluster:
 
     @classmethod
     def connect(cls, kubeconfig: Path | None = None, context: str | None = None) -> "Cluster":
-        """Use the given context, or the kubeconfig's current one, like kubectl does."""
+        """Use the given context, or the kubeconfig's current one, like kubectl does. In a pod
+        without a kubeconfig, use the pod's own account."""
+        if not (kubeconfig or context or _kubeconfig_exists()) and _in_a_pod():
+            own = Configuration()
+            config.load_incluster_config(client_configuration=own)
+            return cls(ApiClient(own), own.host)
         file = str(kubeconfig) if kubeconfig else None
         try:
             contexts, active = config.list_kube_config_contexts(config_file=file)

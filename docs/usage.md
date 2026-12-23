@@ -34,7 +34,9 @@ To test another one, name it: `clusterproof check --context my-other-cluster`. T
 | `--kubeconfig FILE` | Use this kubeconfig file. |
 | `--canaries` | Also test Falco, whether its alerts arrive, and network policies, by running a few small pods per node. Raises real alerts, one of them with the priority *Critical*. |
 | `-o`, `--output FILE` | Also save the full report as JSON, with the exact commands for every fix. |
-| `--exit-code NUMBER` | End with this exit code if anything failed. |
+| `--exit-code NUMBER` | End with this exit code if anything failed. With `--baseline`, only if anything got worse. |
+| `--baseline FILE` | Compare with this earlier report, and say what got worse since. |
+| `--webhook ADDRESS` | Send a short warning to this chat webhook if anything failed, or with `--baseline`, if anything got worse. Better set the variable `CLUSTERPROOF_WEBHOOK`: the address is a secret, and commands end up in logs. |
 | `--image IMAGE` | The image named in the dry-run pods, for clusters that only accept certain registries. It is never downloaded. |
 | `--canary-image IMAGE` | The image the canary pods run. It needs `sh`, `nc`, `find` and `cat`. |
 | `--canary-namespace NAME` | Run the canary pods in this existing namespace instead of a temporary one. Only those pods are removed from it. |
@@ -89,10 +91,26 @@ clusterproof check --output report.json --exit-code 1
 | Exit code | Meaning |
 |---|---|
 | 0 | The checks ran. |
-| the number you gave to `--exit-code` | The checks ran and at least one failed. |
-| 2 | The checks could not run: no connection, an unknown context, or a mistake in the command. |
+| the number you gave to `--exit-code` | The checks ran and at least one failed, or with `--baseline`, something got worse. |
+| 2 | The checks could not run: no connection, an unknown context, or a mistake in the command. Or a chat warning got lost. |
 
 *Inconclusive* results do not fail the pipeline, so look at them too. The report describes your weak spots: do not publish it as a public build artifact.
+
+## Accept what is normal
+
+Some failures are right: Falco itself needs a privileged pod, so its namespace cannot refuse them. Save a report once you have looked at every failure in it, and compare with it from then on:
+
+```shell
+clusterproof check --output accepted.json
+clusterproof check --baseline accepted.json --exit-code 1
+```
+
+The second command fails only if something got worse:
+
+- A check fails that did not fail in this place before. That includes new namespaces and nodes.
+- A protection was proven, and now nothing can be said about it, for example because Falco is gone.
+
+[On a schedule](schedule.md), this tells you when a protection stops working.
 
 ## The JSON report
 
@@ -130,5 +148,6 @@ Each result:
 | `This account may not ask what other accounts can do` | Your account may not create `subjectaccessreviews`. | Use an account that may, or accept *inconclusive* for this check. |
 | `The API server says yes even to an unknown user` | Access control seems to be switched off. | Check that the cluster runs with RBAC. This is serious. |
 | `The test pod did not run on this node: ErrImagePull` | The node cannot download the canary image. | Use `--canary-image` with an image the node can reach. |
+| `The warning could not be sent` | The chat did not accept the message. The reason follows, without the address. | Create the webhook again in your chat program. |
 | `Falcosidekick's counts could not be read` | Your account may not read web pages of Falcosidekick's pods, or a firewall keeps the API server away from their port 2801. | Allow it, or accept *inconclusive* for this check. |
 | `No Falco pod anywhere logged a test attack` | Falco is blind everywhere, or it does not write alerts to its log. | Check that `stdout_output` is enabled in Falco's settings. |

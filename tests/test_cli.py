@@ -10,7 +10,7 @@ import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
-from clusterproof import __version__
+from clusterproof import __version__, notify
 from clusterproof.checks import admission, camp, detection, network
 from clusterproof.cli import app
 from clusterproof.cluster import Cluster, ClusterError, Reply, Review
@@ -120,6 +120,80 @@ def test_check_can_fail_a_ci_job(fake_cluster) -> None:
     assert runner.invoke(app, ["check", "-n", "shop", "--exit-code", "3"]).exit_code == 0
 
 
+def test_with_a_baseline_only_what_got_worse_counts(fake_cluster, tmp_path) -> None:
+    accepted = tmp_path / "accepted.json"
+    compared = ["check", "--baseline", str(accepted), "--exit-code", "3"]
+    runner.invoke(app, ["check", "--output", str(accepted)])
+
+    same = runner.invoke(app, compared)  # five failures, all of them known
+    assert same.exit_code == 0
+    assert "Nothing is worse than in the report of 20" in same.output
+
+    known = Report.model_validate_json(accepted.read_text(encoding="utf-8"))
+    kept = [r for r in known.results if r.check_id != "admission/host-disk"]
+    accepted.write_text(
+        known.model_copy(update={"results": kept}).model_dump_json(), encoding="utf-8"
+    )
+    news = runner.invoke(app, compared)
+    assert news.exit_code == 3
+    assert "1 worse than in the report of 20" in news.output
+    assert "FAILED  Pods that open the node's disk are refused (namespace/default)" in news.output
+
+
+def test_a_warning_is_sent_only_for_bad_news(fake_cluster, monkeypatch, tmp_path) -> None:
+    sent = []
+    monkeypatch.setattr("clusterproof.notify.send", lambda address, text: sent.append(text))
+    monkeypatch.setenv("CLUSTERPROOF_WEBHOOK", "https://chat.example/secret")
+    accepted = tmp_path / "accepted.json"
+    runner.invoke(app, ["check", "--output", str(accepted)])
+    assert "5 not working" in sent.pop()
+    runner.invoke(app, ["check", "--baseline", str(accepted)])
+    assert sent == []
+
+
+def test_a_run_that_could_not_happen_is_worth_a_warning(monkeypatch, tmp_path) -> None:
+    sent = []
+    monkeypatch.setattr("clusterproof.notify.send", lambda address, text: sent.append(text))
+    monkeypatch.setenv("CLUSTERPROOF_WEBHOOK", "https://chat.example/secret")
+
+    def unreachable(*args):
+        raise ClusterError("the API server did not answer")
+
+    monkeypatch.setattr("clusterproof.cluster.Cluster.connect", unreachable)
+    missing = str(tmp_path / "missing.json")
+    for options, why in ([], "did not answer"), (["--baseline", missing], "cannot be read"):
+        result = runner.invoke(app, ["check", *options])
+        assert result.exit_code == 2
+        assert why in result.output
+        assert "could not run its checks" in sent.pop()
+
+
+def test_a_warning_that_got_lost_is_an_error(fake_cluster, monkeypatch, tmp_path) -> None:
+    def lost(*args):
+        raise notify.NotSent("the answer was HTTP 404")
+
+    monkeypatch.setattr("clusterproof.notify.send", lost)
+    out = tmp_path / "report.json"
+    address = "https://chat.example/secret"
+    result = runner.invoke(app, ["check", "--webhook", address, "--output", str(out)])
+    assert result.exit_code == 2
+    assert "The warning could not be sent: the answer was HTTP 404." in result.output
+    assert address not in result.output
+    assert out.exists()
+
+
+def test_a_baseline_that_is_no_report_stops_before_testing(monkeypatch, tmp_path) -> None:
+    def never(*args):
+        raise AssertionError("the cluster must not be touched")
+
+    monkeypatch.setattr("clusterproof.cluster.Cluster.connect", never)
+    wrong = tmp_path / "wrong.json"
+    wrong.write_text("{}", encoding="utf-8")
+    result = runner.invoke(app, ["check", "--baseline", str(wrong)])
+    assert result.exit_code == 2
+    assert "is not a valid ClusterProof report" in result.output
+
+
 def test_check_explains_why_it_cannot_run(monkeypatch) -> None:
     def refuse(cls, *args):
         raise ClusterError("there is no context 'x' in the kubeconfig")
@@ -222,7 +296,7 @@ def test_a_reader_that_stops_early_gets_no_error_page(sample_path) -> None:
 def test_the_json_report_is_saved_even_if_printing_stops_early(
     fake_cluster, monkeypatch, tmp_path
 ) -> None:
-    def closed_pipe(report, console) -> None:
+    def closed_pipe(report, console, baseline) -> None:
         console.on_broken_pipe()  # what rich calls when the reader has gone
 
     monkeypatch.setattr("clusterproof.cli.render", closed_pipe)

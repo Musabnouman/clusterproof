@@ -1,0 +1,32 @@
+# Warns when ClusterProof had no good run for too long: because a protection broke, because a run
+# could not start, or because the schedule is gone. Needs Prometheus with the Prometheus Operator and
+# kube-state-metrics, as in the kube-prometheus-stack.
+#
+#   kubectl apply -f deploy/schedule-alert.yaml
+#
+# If your Prometheus only reads rules with a certain label, add that label below.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: clusterproof
+  namespace: clusterproof
+spec:
+  groups:
+    - name: clusterproof
+      rules:
+        - alert: ClusterProofHasNoGoodRun
+          # The first two lines: the last good run is too old. The last two: there never was one, or
+          # the schedule does not exist.
+          expr: |
+            time() - kube_cronjob_status_last_successful_time{namespace="clusterproof", cronjob="clusterproof-hourly"} > 2 * 3600
+            or time() - kube_cronjob_status_last_successful_time{namespace="clusterproof", cronjob="clusterproof-daily"} > 25 * 3600
+            or absent(kube_cronjob_status_last_successful_time{namespace="clusterproof", cronjob="clusterproof-hourly"})
+            or absent(kube_cronjob_status_last_successful_time{namespace="clusterproof", cronjob="clusterproof-daily"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.cronjob }} had no good run for too long"
+            description: >-
+              A protection may be broken, or ClusterProof itself does not run. Look at the newest
+              jobs with: kubectl get jobs --namespace clusterproof

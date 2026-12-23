@@ -14,7 +14,7 @@ A throwaway Kubernetes cluster on one machine, with real security controls insta
 | Kyverno (optional) | 1.20.0, Helm chart 3.10.0 | policy engine; settings in [lab/kyverno-values.yaml](../lab/kyverno-values.yaml) |
 | Falco | 0.45.2, Helm chart 9.2.2 | modern eBPF sensor; settings in [lab/falco-values.yaml](../lab/falco-values.yaml) |
 
-Memory: about 2.1 GB for the whole lab with Falco running. Downloads, once: about 1.3 GB for the node image and about 0.4 GB for Falco (mostly `falco-driver-loader`, 342 MB, whose job is done in a second on a modern kernel).
+Memory: about 2.1 GB for the whole lab with Falco running. Downloads, once: about 1.3 GB for the node image and less than 0.1 GB for the rest.
 
 Needs: Docker, kind 0.33.0, kubectl, Helm. On Windows: `winget install --id Kubernetes.kind --exact --version 0.33.0`, then open a new PowerShell window so `kind` is on the PATH.
 
@@ -32,7 +32,7 @@ kubectl --kubeconfig $kcfg get nodes
 
 ```powershell
 $nodes  = "clusterproof-lab-control-plane", "clusterproof-lab-worker", "clusterproof-lab-worker2"
-$images = "docker.io/falcosecurity/falco:0.45.2", "docker.io/falcosecurity/falco-driver-loader:0.45.2", "docker.io/library/alpine:3.22"
+$images = "docker.io/falcosecurity/falco:0.45.2", "docker.io/library/alpine:3.22"
 $tar = Join-Path $env:TEMP "cp-image.tar"
 foreach ($img in $images) {
     docker pull $img
@@ -47,7 +47,7 @@ Remove-Item $tar
 foreach ($n in $nodes) { $n; docker exec $n crictl images | Select-String "falco|alpine" }
 ```
 
-The last line must list all three images under every node. A command that exits without an error has not proved anything until you see the result.
+The last line must list both images under every node. A command that exits without an error has not proved anything until you see the result.
 
 **3. Install Falco.**
 

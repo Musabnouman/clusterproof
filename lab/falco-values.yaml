@@ -10,6 +10,11 @@
 # Write each alert line at once (no output buffering), so a test sees it immediately.
 tty: true
 
+driver:
+  # The sensor that Falco picks by itself on any recent kernel. Naming it here skips a 342 MB helper
+  # image whose only job is to choose or build a sensor.
+  kind: modern_ebpf
+
 falco:
   # One JSON object per alert, so a program can read the fields.
   json_output: true

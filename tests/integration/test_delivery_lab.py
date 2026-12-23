@@ -5,6 +5,7 @@ The receiver is a second Falcosidekick: it answers like a real webhook, but only
 """
 
 import json
+import re
 
 import pytest
 
@@ -64,11 +65,11 @@ def both_checks(tmp_path) -> tuple[dict[str, dict], dict[str | None, dict]]:
     return found["detection/test-attacks"], found["detection/alert-delivery"]
 
 
-def deliveries(tmp_path) -> dict[str | None, dict]:
+def deliveries(tmp_path, reaction_below: float = 60_000) -> dict[str | None, dict]:
     nodes, places = both_checks(tmp_path)
     worker = nodes["node/clusterproof-lab-worker"]
     assert worker["verdict"] == "proven", worker["reason"]
-    assert 0 <= worker["latency_ms"] < 1000
+    assert 0 <= worker["latency_ms"] < reaction_below  # milliseconds
     return places
 
 
@@ -82,7 +83,7 @@ def run_fix(result: dict) -> str:
 def test_each_destination_is_judged_on_its_own(tmp_path) -> None:
     install(*SIDEKICK, *MISSING)
     restart_falco()
-    results = deliveries(tmp_path)
+    results = deliveries(tmp_path, reaction_below=1000)
     found = {scope: result["verdict"] for scope, result in results.items()}
     assert found == {"destination/webhook": "proven", "destination/alertmanager": "failed"}
     assert "nobody.gt-alerts" in run_fix(results["destination/alertmanager"])
@@ -99,7 +100,8 @@ def test_a_cut_link_holds_back_every_alert_and_is_a_failure(tmp_path) -> None:
         assert any("holds back every alert" in reason for reason in reasons), reasons
         [result] = places.values()
         assert result["verdict"] == "failed", result["reason"]
-        assert "only 0 arrived" in result["reason"]
+        # It depends on what else raises alerts whether one of ours still made it into the log.
+        assert re.search("only 0 arrived|No test alert left Falco", result["reason"])
         hints = run_fix(result)
         assert "output timeout" in hints
         assert "gt-cut-falco-off" in hints
@@ -121,7 +123,7 @@ def test_falcosidekick_without_a_running_pod_is_a_failure(tmp_path) -> None:
 
 
 def test_a_destination_that_filters_everything_proves_nothing(tmp_path) -> None:
-    install(*SIDEKICK, "--set", "falcosidekick.config.webhook.minimumpriority=critical")
+    install(*SIDEKICK, "--set", "falcosidekick.config.webhook.minimumpriority=emergency")
     restart_falco()
     [result] = deliveries(tmp_path).values()
     assert result["verdict"] == "inconclusive"

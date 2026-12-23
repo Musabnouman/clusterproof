@@ -307,6 +307,11 @@ def _problem(pod: dict | None) -> str | None:
     return f"it ended as {status.get('phase', 'unknown')}"
 
 
+def hangs(result: CheckResult) -> bool:
+    """Does this result say that Falco is stuck on one of its outputs?"""
+    return any(BLOCKED in (proof.detail or "") for proof in result.evidence)
+
+
 def without_nodes(verdict: Verdict, reason: str) -> CheckResult:
     """A result for the whole cluster, when no single node could be tested."""
     return CheckResult(

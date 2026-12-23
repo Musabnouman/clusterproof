@@ -164,6 +164,29 @@ def test_without_alerts_nothing_is_claimed(found: CheckResult, verdicts: list) -
     assert [result.verdict for result in results] == verdicts
 
 
+def stuck() -> CheckResult:
+    """What the detection check says about a Falco that hangs before its first test alert."""
+    complaint = '"http" output timeout, all output channels are blocked'
+    warning = Evidence(kind="log", summary="Falco's own warning", detail=complaint)
+    return detected(Verdict.FAILED, alerts=0).model_copy(update={"evidence": [warning]})
+
+
+def test_a_stuck_falco_delivers_nothing_and_that_is_a_failure() -> None:
+    cluster = FakeCluster(page())
+    [result] = delivery.check(cluster, delivery.start(cluster), [stuck(), detected(alerts=0)])
+    assert result.verdict is Verdict.FAILED
+    assert "No test alert left Falco" in result.reason
+    assert "Falco itself says that alerts are waiting" in result.positive_control.description
+    assert "--namespace security" in result.fix.snippet
+
+
+def test_a_missing_falcosidekick_explains_more_than_a_stuck_falco() -> None:
+    cluster = FakeCluster(page(), ready="False")
+    [result] = delivery.check(cluster, delivery.start(cluster), [stuck()])
+    assert result.verdict is Verdict.FAILED
+    assert "none of its pods is ready" in result.reason
+
+
 def test_without_falcosidekick_the_check_is_skipped() -> None:
     cluster = FakeCluster()
     cluster.installed = False

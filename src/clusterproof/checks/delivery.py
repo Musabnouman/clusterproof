@@ -15,6 +15,7 @@ import time
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from clusterproof.checks import detection
 from clusterproof.model import CheckResult, Control, Evidence, Fix, PositiveControl, Verdict
 
 if TYPE_CHECKING:
@@ -91,12 +92,14 @@ def between(before: dict[str, Counts], after: dict[str, Counts]) -> Counts | Non
     return new
 
 
-def _result(verdict: Verdict, reason: str, passed: bool = True, **more) -> CheckResult:
+COUNTED = "Falco raised test alerts, and Falcosidekick counts what it receives"
+
+
+def _result(
+    verdict: Verdict, reason: str, passed: bool = True, control: str = COUNTED, **more
+) -> CheckResult:
     if verdict is not Verdict.SKIPPED:
-        more["positive_control"] = PositiveControl(
-            description="Falco raised test alerts, and Falcosidekick counts what it receives",
-            passed=passed,
-        )
+        more["positive_control"] = PositiveControl(description=control, passed=passed)
     return CheckResult(
         check_id=CHECK_ID,
         title=TITLE,
@@ -104,6 +107,18 @@ def _result(verdict: Verdict, reason: str, passed: bool = True, **more) -> Check
         verdict=verdict,
         reason=reason,
         **more,
+    )
+
+
+def _repair_the_link(namespace: str) -> Fix:
+    return Fix(
+        summary="Repair the link from Falco to Falcosidekick: Falco's log names the error, often a "
+        "wrong address (http_output) or a network rule",
+        snippet=(
+            f"kubectl logs --namespace {namespace} "
+            "--selector app.kubernetes.io/name=falco --container falco --tail=50\n"
+            f"kubectl get networkpolicies --namespace {namespace}"
+        ),
     )
 
 
@@ -124,15 +139,7 @@ def interpret(new: Counts, raised: int, namespace: str) -> list[CheckResult]:
                 Verdict.FAILED,
                 f"Falco raised at least {raised} test alerts, but only {received} arrived at "
                 "Falcosidekick.",
-                fix=Fix(
-                    summary="Repair the link from Falco to Falcosidekick: Falco's log names the "
-                    "error, often a wrong address (http_output) or a network rule",
-                    snippet=(
-                        f"kubectl logs --namespace {namespace} "
-                        "--selector app.kubernetes.io/name=falco --container falco --tail=50\n"
-                        f"kubectl get networkpolicies --namespace {namespace}"
-                    ),
-                ),
+                fix=_repair_the_link(namespace),
             )
         ]
     places = sorted({place for way, place, _ in new if way == "outputs"})
@@ -180,28 +187,32 @@ def check(
         reason = "No Falcosidekick found, so ClusterProof cannot see where Falco's alerts go."
         return [_result(Verdict.SKIPPED, reason)]
     raised = sum(proof.kind == "alert" for result in detected for proof in result.evidence)
-    if not raised:
+    if not raised and not any(detection.hangs(result) for result in detected):
         reason = "Falco's log shows no test alert, so there was nothing to deliver."
         return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
+    something = (
+        "Falco raised test alerts, so there was something to deliver"
+        if raised
+        else "Falco itself says that alerts are waiting, so there was something to deliver"
+    )
     if not pods:
-        return [
-            CheckResult(
-                check_id=CHECK_ID,
-                title=TITLE,
-                control=Control.RUNTIME_DETECTION,
-                verdict=Verdict.FAILED,
-                reason="Falcosidekick is installed, but none of its pods is ready, so no alert "
-                "leaves the cluster through it.",
-                positive_control=PositiveControl(
-                    description="Falco raised test alerts, so there was something to deliver",
-                    passed=True,
-                ),
-                fix=Fix(
-                    summary="Bring Falcosidekick back; its deployment shows what is wrong",
-                    snippet=f"kubectl describe deployments --namespace falco --selector {SELECTOR}",
-                ),
-            )
-        ]
+        reason = (
+            "Falcosidekick is installed, but none of its pods is ready, so no alert leaves the "
+            "cluster through it."
+        )
+        fix = Fix(
+            summary="Bring Falcosidekick back; its deployment shows what is wrong",
+            snippet=f"kubectl describe deployments --namespace falco --selector {SELECTOR}",
+        )
+        return [_result(Verdict.FAILED, reason, control=something, fix=fix)]
+    namespace = pods[0]["metadata"]["namespace"]
+    if not raised:
+        reason = (
+            "No test alert left Falco: it hangs on one of its outputs, and every alert waits "
+            "behind that one."
+        )
+        fix = _repair_the_link(namespace)
+        return [_result(Verdict.FAILED, reason, control=something, fix=fix)]
     if before == {}:
         reason = "Falcosidekick was not ready yet when the test began; run the check again."
         return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
@@ -216,7 +227,7 @@ def check(
     if new is None:
         reason = "A Falcosidekick pod stopped or restarted during the test and lost its counts."
         return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
-    return interpret(new, raised, pods[0]["metadata"]["namespace"])
+    return interpret(new, raised, namespace)
 
 
 def _settled(cluster: Cluster, before: dict[str, Counts] | None) -> dict[str, Counts] | None:

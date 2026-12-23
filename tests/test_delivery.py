@@ -1,0 +1,177 @@
+"""The delivery check: what the counts mean, and what can never be claimed from them."""
+
+import pytest
+
+from clusterproof.checks import delivery
+from clusterproof.checks.delivery import PORT, SELECTOR
+from clusterproof.model import CheckResult, Control, Evidence, PositiveControl, Verdict
+
+# Lines recorded from Falcosidekick 2.35.1 in the lab, and the same counts as 2.29 names them.
+NEW = (
+    "# TYPE falcosecurity_falcosidekick_inputs_total counter\n"
+    'falcosecurity_falcosidekick_inputs_total{{source="requests",status="accepted"}} {received}\n'
+    'falcosecurity_falcosidekick_inputs_total{{source="requests",status="rejected"}} 1\n'
+    'falcosecurity_falcosidekick_outputs_total{{destination="webhook",status="ok"}} {ok}\n'
+    'falcosecurity_falcosidekick_outputs_total{{destination="webhook",status="error"}} {errors}\n'
+)
+OLD = NEW.replace("falcosecurity_", "").replace("_total", "")
+UNKNOWN = "# TYPE go_goroutines gauge\ngo_goroutines 12\n"
+
+
+def page(received: int = 0, ok: int = 0, errors: int = 0, names: str = NEW) -> str:
+    return names.format(received=received, ok=ok, errors=errors)
+
+
+def detected(verdict: Verdict = Verdict.PROVEN, alerts: int = 2) -> CheckResult:
+    """A result of the detection check, with one piece of evidence per alert."""
+    control = PositiveControl(description="an ordinary action raised no alert", passed=True)
+    skipped = verdict is Verdict.SKIPPED
+    return CheckResult(
+        check_id="detection/test-attacks",
+        title="Falco notices test attacks",
+        control=Control.RUNTIME_DETECTION,
+        verdict=verdict,
+        reason="recorded",
+        positive_control=None if skipped else control,
+        evidence=[Evidence(kind="alert", summary=f"alert {n}") for n in range(alerts)],
+    )
+
+
+class FakeCluster:
+    """One Falcosidekick pod, whose metrics page changes from one reading to the next."""
+
+    def __init__(self, *pages: str | None, restarts: tuple[int, ...] = (0,), ready="True") -> None:
+        self.pages, self.restarts, self.ready = list(pages), list(restarts), ready
+        self.installed, self.asked = True, []
+
+    def find_pods(self, selector: str, usually_in: str) -> list[dict]:
+        assert selector == SELECTOR
+        if not self.pages:
+            return []
+        restarts = self.restarts.pop(0) if len(self.restarts) > 1 else self.restarts[0]
+        return [
+            {
+                "metadata": {"name": "sidekick-1", "namespace": "security"},
+                "status": {
+                    "conditions": [{"type": "Ready", "status": self.ready}],
+                    "containerStatuses": [{"restartCount": restarts}],
+                },
+            }
+        ]
+
+    def deployment_exists(self, selector: str, usually_in: str) -> bool:
+        return self.installed
+
+    def pod_get(self, namespace: str, pod: str, port: int, path: str) -> str | None:
+        assert (namespace, pod, port) == ("security", "sidekick-1", PORT)
+        self.asked.append(path)
+        if path == "/":
+            return None  # it answers 400, as the real one does
+        return self.pages.pop(0) if len(self.pages) > 1 else self.pages[0]
+
+
+class Clock:
+    """Stands in for the time module: sleeping moves it forward at once."""
+
+    now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture(autouse=True)
+def fast_clock(monkeypatch) -> None:
+    monkeypatch.setattr(delivery, "time", Clock())
+
+
+def judge(cluster: FakeCluster, *found: CheckResult) -> list[CheckResult]:
+    before = delivery.start(cluster)
+    return delivery.check(cluster, before, list(found or [detected()]))
+
+
+@pytest.mark.parametrize("names", [NEW, OLD], ids=["2.30 and later", "before 2.30"])
+def test_only_what_happened_during_the_test_counts(names: str) -> None:
+    old_errors = page(received=50, ok=40, errors=10, names=names)
+    [result] = judge(FakeCluster(old_errors, page(52, 42, 10, names)))
+    assert (result.verdict, result.scope) == (Verdict.PROVEN, "destination/webhook")
+    assert "accepted all 2" in result.reason
+
+
+@pytest.mark.parametrize(
+    ("after", "verdict", "words"),
+    [
+        (page(received=2, ok=1, errors=1), Verdict.FAILED, "1 of 2 alerts did not get through"),
+        (page(received=0), Verdict.FAILED, "only 0 arrived"),
+        (page(received=1, ok=1), Verdict.FAILED, "only 1 arrived"),
+        (page(received=2), Verdict.INCONCLUSIVE, "sent none on"),
+        (None, Verdict.INCONCLUSIVE, "could not be read"),
+    ],
+)
+def test_verdict_for_what_was_counted(after: str | None, verdict: Verdict, words: str) -> None:
+    [result] = judge(FakeCluster(page(), after))
+    assert result.verdict is verdict
+    assert words in result.reason
+    assert (result.fix is not None) == (verdict is Verdict.FAILED)
+    if result.fix:
+        assert "--namespace security" in result.fix.snippet
+
+
+def test_unknown_names_are_never_read_as_zero() -> None:
+    [result] = judge(FakeCluster(UNKNOWN))
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "could not be read" in result.reason
+
+
+def test_a_restart_during_the_test_proves_nothing() -> None:
+    # Pods are listed twice at the start, once to see whether any is ready, then for each reading.
+    cluster = FakeCluster(page(received=9, ok=9), page(), restarts=(0, 0, 0, 1))
+    [result] = judge(cluster)
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "restarted" in result.reason
+
+
+def test_counts_are_read_only_once_they_stop_changing() -> None:
+    cluster = FakeCluster(page(), page(1, 1), page(2, 1), page(2, 2), page(2, 2))
+    [result] = judge(cluster)
+    assert result.verdict is Verdict.PROVEN
+
+
+def test_the_control_request_is_sent_once_and_before_the_first_reading() -> None:
+    cluster = FakeCluster(page(), page(2, 2))
+    judge(cluster)
+    assert cluster.asked[:2] == ["/", "/metrics"]
+    assert cluster.asked.count("/") == 1
+
+
+def test_installed_but_not_running_is_a_failure() -> None:
+    [result] = judge(FakeCluster(page(), ready="False"))
+    assert result.verdict is Verdict.FAILED
+    assert "none of its pods is ready" in result.reason
+
+
+@pytest.mark.parametrize(
+    ("found", "verdicts"),
+    [
+        (detected(Verdict.SKIPPED, alerts=0), []),  # no Falco at all
+        (detected(Verdict.FAILED, alerts=0), [Verdict.INCONCLUSIVE]),  # Falco raised nothing
+    ],
+)
+def test_without_alerts_nothing_is_claimed(found: CheckResult, verdicts: list) -> None:
+    results = judge(FakeCluster(page()), found)
+    assert [result.verdict for result in results] == verdicts
+
+
+def test_without_falcosidekick_the_check_is_skipped() -> None:
+    cluster = FakeCluster()
+    cluster.installed = False
+    assert [result.verdict for result in judge(cluster)] == [Verdict.SKIPPED]
+
+
+def test_a_falcosidekick_that_was_still_starting_proves_nothing() -> None:
+    cluster = FakeCluster(page(2, 2))
+    [result] = delivery.check(cluster, {}, [detected()])
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "not ready yet" in result.reason

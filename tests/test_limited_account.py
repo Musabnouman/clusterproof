@@ -33,10 +33,19 @@ def test_the_account_has_exactly_these_rights() -> None:
             ("pods", "create"),
             ("subjectaccessreviews", "create"),
         },
-        "clusterproof-canaries": {("pods", "list"), ("pods", "delete")},  # in its own namespace
+        "clusterproof-canaries": {  # in its own namespace
+            ("pods", "list"),
+            ("pods", "delete"),
+            ("pods/log", "get"),
+        },
     }
     assert rights("limited-account-falco.yaml") == {
-        "clusterproof-reads-falco": {("pods", "list"), ("pods/log", "get")},
+        "clusterproof-reads-falco": {
+            ("pods", "list"),
+            ("pods/log", "get"),
+            ("pods/proxy", "get"),
+            ("deployments", "list"),
+        },
     }
 
 

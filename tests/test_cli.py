@@ -77,6 +77,9 @@ class FakeCluster:
     def namespaces(self) -> list[str]:
         return ["default", "kube-system", "shop"]
 
+    def find_pods(self, selector: str, usually_in: str) -> list[dict]:
+        return []
+
     def review(self, user, groups, verb, resource, namespace) -> Review:
         return Review(allowed="system:masters" in groups)
 

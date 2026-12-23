@@ -47,9 +47,12 @@ def _alike(result: CheckResult) -> tuple:
         result.reason,
         result.decided_by,
         (control.passed, control.description) if control else None,
-        result.latency_ms,
         fix.summary if fix else None,
     )
+
+
+def _time(ms: float) -> str:
+    return f"{ms:.0f} ms" if ms < 1000 else f"{ms / 1000:.1f} s"
 
 
 def _where(scopes: list[str]) -> str:
@@ -76,8 +79,9 @@ def _details(results: list[CheckResult]) -> str:
         lines.append(
             f"[dim]control test {outcome}: {_plain(result.positive_control.description)}[/dim]"
         )
-    if result.latency_ms is not None:
-        lines.append(f"reaction time: {result.latency_ms:.0f} ms")
+    if times := sorted(r.latency_ms for r in results if r.latency_ms is not None):
+        span = [_time(times[0]), _time(times[-1])]
+        lines.append(f"reaction time: {' to '.join(dict.fromkeys(span))}")
     if result.fix:
         lines.append(f"[bold]fix:[/bold] {_plain(result.fix.summary)}")
     return "\n".join(lines)

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from typer.main import get_command
 
-from clusterproof.checks import access, admission, detection
+from clusterproof.checks import access, admission, delivery, detection
 from clusterproof.cli import app
 from clusterproof.model import Report, Verdict
 
@@ -15,7 +15,10 @@ PAGES = [
     *(ROOT / name for name in ("README.md", "CONTRIBUTING.md", "SECURITY.md")),
     *(ROOT / "docs" / f"{name}.md" for name in ("usage", "checks", "how-it-works")),
     *(ROOT / "docs" / f"{name}.md" for name in ("threat-model", "lab")),
-    ROOT / "research" / "01-lab-ground-truth" / "README.md",
+    *(
+        ROOT / "research" / name / "README.md"
+        for name in ("01-lab-ground-truth", "02-blocked-output")
+    ),
 ]
 
 
@@ -50,7 +53,7 @@ def test_every_option_is_documented_and_every_documented_option_exists() -> None
 
 def test_every_check_has_a_section() -> None:
     page = read("docs/checks.md")
-    for check in (admission, access, detection):
+    for check in (admission, access, detection, delivery):
         assert f"`{check.CHECK_ID}`" in page
 
 

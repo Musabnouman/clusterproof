@@ -1,0 +1,231 @@
+"""Do Falco's alerts reach the places they are sent to?
+
+An alert that never leaves the cluster helps nobody. Falcosidekick, the usual way to forward Falco's
+alerts, counts for every destination how many it accepted and how many failed. This check compares
+those counts before and after the test attacks of the detection check.
+
+The control test is a request without an alert in it. Falcosidekick rejects and counts it, and sends
+nothing anywhere. Without that count, "no alert arrived" could just mean "we cannot read this".
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from collections import Counter
+from typing import TYPE_CHECKING
+
+from clusterproof.model import CheckResult, Control, Evidence, Fix, PositiveControl, Verdict
+
+if TYPE_CHECKING:
+    from clusterproof.cluster import Cluster
+
+CHECK_ID = "detection/alert-delivery"
+TITLE = "Alerts reach their destination"
+SELECTOR = "app.kubernetes.io/name=falcosidekick"  # the label its Helm chart sets
+PORT = 2801
+PATIENCE = 15  # seconds to wait for the counts to stop changing
+
+# Falcosidekick 2.30 renamed falcosidekick_inputs to falcosecurity_falcosidekick_inputs_total.
+METRIC = re.compile(
+    r"^(?:falcosecurity_)?falcosidekick_(inputs|outputs)(?:_total)?\{([^}]*)\} ([0-9.e+]+)$", re.M
+)
+LABEL = re.compile(r'(\w+)="([^"]*)"')
+
+# (direction, destination or source, status) -> how many: ("outputs", "slack", "ok") -> 12
+Counts = Counter[tuple[str, str, str]]
+
+
+def parse(metrics: str) -> Counts:
+    counts: Counts = Counter()
+    for direction, labels, value in METRIC.findall(metrics):
+        found = dict(LABEL.findall(labels))
+        place = found.get("destination") or found.get("source", "")
+        counts[direction, place, found.get("status", "")] += int(float(value))
+    return counts
+
+
+def _ready_pods(cluster: Cluster) -> list[dict]:
+    return [
+        pod
+        for pod in cluster.find_pods(SELECTOR, usually_in="falco")
+        if not pod["metadata"].get("deletionTimestamp")
+        and any(
+            condition["type"] == "Ready" and condition["status"] == "True"
+            for condition in pod["status"].get("conditions") or []
+        )
+    ]
+
+
+def start(cluster: Cluster) -> dict[str, Counts] | None:
+    """The counts before the test, after the control test; None if they cannot be relied on."""
+    for pod in _ready_pods(cluster):
+        cluster.pod_get(pod["metadata"]["namespace"], pod["metadata"]["name"], PORT, "/")
+    found = counts(cluster)
+    if found and not all(any(way == "inputs" for way, _, _ in seen) for seen in found.values()):
+        return None
+    return found
+
+
+def counts(cluster: Cluster) -> dict[str, Counts] | None:
+    """The counts of each ready Falcosidekick pod; None if one of them cannot be read."""
+    found = {}
+    for pod in _ready_pods(cluster):
+        name, namespace = pod["metadata"]["name"], pod["metadata"]["namespace"]
+        metrics = cluster.pod_get(namespace, name, PORT, "/metrics")
+        if metrics is None:
+            return None
+        # A restarted container counts from zero again, so it must not look like the same one.
+        restarts = sum(c["restartCount"] for c in pod["status"].get("containerStatuses") or [])
+        found[f"{name}, restart {restarts}"] = parse(metrics)
+    return found
+
+
+def between(before: dict[str, Counts], after: dict[str, Counts]) -> Counts | None:
+    """What was counted in the meantime; None if a pod left and took its counts along."""
+    if not before.keys() <= after.keys():
+        return None
+    new: Counts = Counter()
+    for pod, latest in after.items():
+        new += latest - before.get(pod, Counter())
+    return new
+
+
+def _result(verdict: Verdict, reason: str, passed: bool = True, **more) -> CheckResult:
+    if verdict is not Verdict.SKIPPED:
+        more["positive_control"] = PositiveControl(
+            description="Falco raised test alerts, and Falcosidekick counts what it receives",
+            passed=passed,
+        )
+    return CheckResult(
+        check_id=CHECK_ID,
+        title=TITLE,
+        control=Control.RUNTIME_DETECTION,
+        verdict=verdict,
+        reason=reason,
+        **more,
+    )
+
+
+def interpret(new: Counts, raised: int, namespace: str) -> list[CheckResult]:
+    """Judge what Falcosidekick counted while Falco raised at least `raised` test alerts."""
+
+    def total(direction: str, place: str | None = None, status: str | None = None) -> int:
+        return sum(
+            number
+            for (way, name, state), number in new.items()
+            if way == direction and place in (None, name) and status in (None, state)
+        )
+
+    received = total("inputs", status="accepted")
+    if received < raised:
+        return [
+            _result(
+                Verdict.FAILED,
+                f"Falco raised at least {raised} test alerts, but only {received} arrived at "
+                "Falcosidekick.",
+                fix=Fix(
+                    summary="Repair the link from Falco to Falcosidekick: Falco's log names the "
+                    "error, often a wrong address (http_output) or a network rule",
+                    snippet=(
+                        f"kubectl logs --namespace {namespace} "
+                        "--selector app.kubernetes.io/name=falco --container falco --tail=50\n"
+                        f"kubectl get networkpolicies --namespace {namespace}"
+                    ),
+                ),
+            )
+        ]
+    places = sorted({place for way, place, _ in new if way == "outputs"})
+    if not places:
+        return [
+            _result(
+                Verdict.INCONCLUSIVE,
+                f"Falcosidekick received {received} alerts and sent none on: it has no "
+                "destination, or only one that takes nothing below a higher priority.",
+                passed=False,
+            )
+        ]
+    results = []
+    for place in places:
+        sent, accepted = total("outputs", place), total("outputs", place, "ok")
+        facts = {
+            "scope": f"destination/{place}",
+            "evidence": [
+                Evidence(kind="counts", summary=f"{sent} sent to {place}, {accepted} accepted")
+            ],
+        }
+        if accepted == sent:
+            reason = f"It accepted all {sent} alerts sent to it during the test."
+            results.append(_result(Verdict.PROVEN, reason, **facts))
+            continue
+        # The error itself stays out of the report: it quotes the destination's address, and the
+        # address of a chat webhook is as secret as a password.
+        fix = Fix(
+            summary="Falcosidekick's log names the error; correct that destination's settings",
+            snippet=f"kubectl logs --namespace {namespace} --selector {SELECTOR} --tail=50",
+        )
+        reason = f"{sent - accepted} of {sent} alerts did not get through."
+        results.append(_result(Verdict.FAILED, reason, fix=fix, **facts))
+    return results
+
+
+def check(
+    cluster: Cluster, before: dict[str, Counts] | None, detected: list[CheckResult]
+) -> list[CheckResult]:
+    """Judge the deliveries since `before`, given the results of the detection check."""
+    if all(result.verdict is Verdict.SKIPPED for result in detected):
+        return []  # there is no Falco, so nothing to deliver
+    pods = _ready_pods(cluster)
+    if not pods and not cluster.deployment_exists(SELECTOR, usually_in="falco"):
+        reason = "No Falcosidekick found, so ClusterProof cannot see where Falco's alerts go."
+        return [_result(Verdict.SKIPPED, reason)]
+    raised = sum(proof.kind == "alert" for result in detected for proof in result.evidence)
+    if not raised:
+        reason = "Falco's log shows no test alert, so there was nothing to deliver."
+        return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
+    if not pods:
+        return [
+            CheckResult(
+                check_id=CHECK_ID,
+                title=TITLE,
+                control=Control.RUNTIME_DETECTION,
+                verdict=Verdict.FAILED,
+                reason="Falcosidekick is installed, but none of its pods is ready, so no alert "
+                "leaves the cluster through it.",
+                positive_control=PositiveControl(
+                    description="Falco raised test alerts, so there was something to deliver",
+                    passed=True,
+                ),
+                fix=Fix(
+                    summary="Bring Falcosidekick back; its deployment shows what is wrong",
+                    snippet=f"kubectl describe deployments --namespace falco --selector {SELECTOR}",
+                ),
+            )
+        ]
+    if before == {}:
+        reason = "Falcosidekick was not ready yet when the test began; run the check again."
+        return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
+    after = _settled(cluster, before)
+    if before is None or after is None:
+        reason = (
+            "Falcosidekick's counts could not be read. That needs the right to 'get pods/proxy' in "
+            f"its namespace, and the API server must be able to reach port {PORT} of its pods."
+        )
+        return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
+    new = between(before, after)
+    if new is None:
+        reason = "A Falcosidekick pod stopped or restarted during the test and lost its counts."
+        return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
+    return interpret(new, raised, pods[0]["metadata"]["namespace"])
+
+
+def _settled(cluster: Cluster, before: dict[str, Counts] | None) -> dict[str, Counts] | None:
+    """The counts once they changed and then stayed the same, or after PATIENCE seconds."""
+    deadline = time.monotonic() + PATIENCE
+    latest = counts(cluster)
+    while None not in (before, latest) and time.monotonic() < deadline:
+        time.sleep(2)
+        previous, latest = latest, counts(cluster)
+        if latest == previous != before:
+            break
+    return latest

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from .conftest import CONTEXT, check, kubectl, run
+from .test_delivery_lab import SIDEKICK, receiver  # noqa: F401  (receiver is a fixture)
 from .test_detection_lab import install
 
 DEPLOY = Path(__file__).parents[2] / "deploy"
@@ -16,8 +17,8 @@ IMAGE = "docker.io/library/alpine:3.22"
 
 
 @pytest.fixture(scope="module", autouse=True)
-def account():
-    install()
+def account(receiver):  # noqa: F811
+    install(*SIDEKICK)
     kubectl("apply", *FILES)
     kubectl("create", "namespace", "gt-guarded")
     label = "pod-security.kubernetes.io/enforce=baseline"
@@ -38,9 +39,13 @@ def test_it_gets_the_same_answers_as_an_admin(tmp_path) -> None:
     admin = check(tmp_path, *what)
     limited = check(tmp_path, *what, "--canary-namespace", "clusterproof", context=LIMITED)
     assert {verdict["verdict"] for verdict in admin.values()} == {"proven", "failed"}
+    assert ("detection/alert-delivery", "destination/webhook") in admin
 
     def answers(results: dict) -> dict:
-        return {key: (result["verdict"], result["reason"]) for key, result in results.items()}
+        return {
+            key: (result["verdict"], result["reason"], result["latency_ms"] is None)
+            for key, result in results.items()
+        }
 
     assert answers(limited) == answers(admin)
     assert kubectl("get", "pods", "-n", "clusterproof", "-o", "name") == ""

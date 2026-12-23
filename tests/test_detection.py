@@ -7,7 +7,7 @@ import pytest
 
 from clusterproof.checks import detection
 from clusterproof.checks.detection import ATTACKS, Observation, canary, interpret
-from clusterproof.cluster import ClusterError, Node, Reply
+from clusterproof.cluster import Cluster, ClusterError, Node, Reply
 from clusterproof.model import Verdict
 
 # A real alert line from Falco 0.45.2 with its default text output, recorded in the lab.
@@ -16,6 +16,28 @@ ALERT = (
     "evt_type=execve user=<NA> user_uid=65532 process=nc proc_exepath=/bin/busybox parent=sh "
     "command=nc -w 1 127.0.0.1 9 -e /bin/true {tag} terminal=0 container_id=ad6eb5ea88"
 )
+
+# Recorded from a Falco whose link to Falcosidekick was cut.
+STUCK = 'Wed Dec 23 14:42:19 2026: "http" output timeout, all output channels are blocked'
+
+
+def log_of(script: str, noisy: bool = False) -> str:
+    """What Falco logs about this script: 250 ms after each attack, stamped by the node."""
+    attacks = [c for c in script.split("; ") if c.startswith(("nc", "find"))]
+    attacks += [c for c in script.split("; ") if noisy and c.startswith("cat")]
+    return "\n".join(
+        f"2026-12-23T14:28:06.250000001Z {ALERT.format(tag=command)}" for command in attacks
+    )
+
+
+def own_log_of(script: str) -> str:
+    """What the canary itself prints."""
+    shots = [c.removeprefix("echo ") for c in script.split("; ") if c.startswith("echo ")]
+    return "\n".join(f"2026-12-23T14:28:06.000000001Z {shot}" for shot in shots)
+
+
+def script_of(manifest: dict) -> str:
+    return manifest["spec"]["containers"][0]["command"][-1]
 
 
 def seen(**changes) -> Observation:
@@ -42,6 +64,9 @@ def seen(**changes) -> Observation:
         ({"quiet_alert": "line"}, Verdict.INCONCLUSIVE, "ordinary action"),
         ({"log_readable": False}, Verdict.INCONCLUSIVE, "may not read"),
         ({"problem": "ErrImagePull (no such image)"}, Verdict.INCONCLUSIVE, "ErrImagePull"),
+        ({"alerts": {"netcat": "line"}, "blocked": STUCK}, Verdict.FAILED, "1 of 2"),
+        ({"alerts": {}, "blocked": STUCK}, Verdict.FAILED, "holds back every alert"),
+        ({"blocked": STUCK}, Verdict.PROVEN, "delays alerts"),
     ],
 )
 def test_verdict_for_what_was_seen(changes: dict, verdict: Verdict, words: str) -> None:
@@ -65,6 +90,18 @@ def test_a_canary_needs_no_root_and_reaches_reserved_nodes() -> None:
 def test_every_test_action_carries_its_own_tag() -> None:
     script = canary("run-1", "n", "busybox")["spec"]["containers"][0]["command"][-1]
     assert set(re.findall(r"run-1-(\w+)", script)) == {*ATTACKS, "quiet"}
+
+
+def test_the_reaction_time_is_the_slowest_one_and_never_a_guess() -> None:
+    def at(seconds: str) -> str:
+        return f"2026-12-23T14:28:{seconds}Z some text"
+
+    started = {"netcat": at("06.100000001"), "keys": at("06.200000001")}
+    reported = {"netcat": at("06.350000001"), "keys": at("06.900000001")}
+    assert detection.reaction_ms(started, reported) == 700
+    assert detection.reaction_ms({}, reported) is None  # the canary's own log was not readable
+    assert detection.reaction_ms(started, {"netcat": "no time here"}) is None
+    assert detection.reaction_ms(started, {"netcat": at("05.000000001")}) is None  # impossible
 
 
 def falco_pod(node: str, **changes) -> dict:
@@ -106,6 +143,8 @@ class FakeCluster:
     def nodes(self) -> list[Node]:
         return [Node("one", ()), Node("two", ("dedicated=gpu:NoSchedule",))]
 
+    find_pods = Cluster.find_pods
+
     def pods(self, selector: str = "", namespace: str | None = None) -> list[dict]:
         if selector:
             return [falco_pod("one")]
@@ -123,9 +162,14 @@ class FakeCluster:
     def pod_log(self, namespace: str, pod: str, container: str, since: int) -> str:
         if self.crash:
             raise RuntimeError("the connection broke")
-        script = self.created[0]["spec"]["containers"][0]["command"][-1]
-        attacks = [c for c in script.split("; ") if not c.startswith(("cat", "sleep", "exit"))]
-        return "\n".join(ALERT.format(tag=command.split("/")[-1]) for command in attacks)
+        if container == "canary":
+            return self.canary_log(pod)
+        return log_of(script_of(self.created[0]))
+
+    def canary_log(self, pod: str) -> str | None:
+        """None for a pod that does not exist, like the real one."""
+        logs = {m["metadata"]["name"]: own_log_of(script_of(m)) for m in self.created}
+        return logs.get(pod)
 
     def delete_namespace(self, name: str) -> None:
         self.deleted.append(name)
@@ -155,6 +199,7 @@ def test_check_judges_each_node_and_removes_its_namespace() -> None:
     cluster = FakeCluster()
     results = {r.scope: r for r in detection.check(cluster)}
     assert results["node/one"].verdict is Verdict.PROVEN
+    assert results["node/one"].latency_ms == 250
     assert results["node/two"].verdict is Verdict.FAILED
     assert len(cluster.deleted) == 1
 
@@ -185,15 +230,11 @@ class SharedKernel(FakeCluster):
         return super().pods(selector, namespace)
 
     def pod_log(self, namespace: str, pod: str, container: str, since: int) -> str:
+        if container == "canary":
+            return self.canary_log(pod)
         if pod == "falco-two":
             return ""
-        commands = [
-            command
-            for manifest in self.created
-            for command in manifest["spec"]["containers"][0]["command"][-1].split("; ")
-            if self.noisy or not command.startswith("cat")
-        ]
-        return "\n".join(ALERT.format(tag=command.split("/")[-1]) for command in commands)
+        return "\n".join(log_of(script_of(m), self.noisy) for m in self.created)
 
 
 def test_only_the_falco_on_the_same_node_counts() -> None:

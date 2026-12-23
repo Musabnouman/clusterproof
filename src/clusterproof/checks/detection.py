@@ -10,9 +10,11 @@ This check runs real pods and raises real alerts, so it only runs when asked for
 
 from __future__ import annotations
 
+import re
 import secrets
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from clusterproof.checks.admission import why_twin_refused
@@ -38,7 +40,12 @@ ATTACKS = {
     # A hunt for SSH keys, in a folder that does not exist.
     "keys": "find /tmp/{tag} -name id_rsa",
 }
+START = "starting "  # printed right before each attack
 QUIET = "cat /etc/hostname /tmp/{tag}"  # ordinary behaviour: must raise no alert
+
+# Falco sends each alert to all its outputs in turn. One that does not answer, such as a web address
+# behind a firewall, holds up all others and every later alert. Falco then logs this.
+BLOCKED = "output channels are blocked"
 
 
 @dataclass(frozen=True)
@@ -54,12 +61,17 @@ class Observation:
     log_readable: bool = True
     alerts: dict[str, str] | None = None  # attack -> this node's Falco alert line
     quiet_alert: str | None = None  # an alert about the ordinary action, which should not exist
+    blocked: str | None = None  # Falco's own warning that its outputs are stuck
     others_reported: bool = False  # Falco on another node reported a test attack
+    started: dict[str, str] | None = None  # attack -> the canary's own log line right before it
 
 
 def canary(tag: str, node: str, image: str) -> dict:
     """A pod that runs the test actions once on one node, then ends. No root, no permissions."""
-    actions = [command.format(tag=f"{tag}-{name}") for name, command in ATTACKS.items()]
+    actions = []
+    for name, command in ATTACKS.items():
+        actions.append(f"echo {START}{tag}-{name}")  # the starting shot for the reaction time
+        actions.append(command.format(tag=f"{tag}-{name}"))
     actions.append(QUIET.format(tag=f"{tag}-quiet"))
     script = "; ".join(["sleep 1", *actions, "sleep 1", "exit 0"])
     return {
@@ -174,18 +186,43 @@ def interpret(seen: Observation) -> CheckResult:
         )
     reported = seen.alerts or {}
     evidence = [
-        Evidence(kind="alert", summary=f"{name}: reported by {seen.falco_pod}", detail=line[:1000])
+        Evidence(
+            kind="alert",
+            summary=f"{name}: reported by {seen.falco_pod}",
+            detail=line.partition(" ")[2][:1000],  # without the time the node put in front
+        )
         for name, line in reported.items()
     ]
+    missed = [name for name in ATTACKS if name not in reported]
+    if missed and seen.blocked:
+        return result(
+            Verdict.FAILED,
+            f"Falco reported {len(reported)} of {len(ATTACKS)} test attacks in time. One of its "
+            "outputs hangs, and that holds back every alert, even in its own log.",
+            "The test pod ran on this node, so there was something to report",
+            True,
+            evidence=[
+                Evidence(kind="log", summary="Falco's own warning", detail=seen.blocked),
+                *evidence,
+            ],
+            latency_ms=reaction_ms(seen.started or {}, reported),
+            fix=Fix(
+                summary="Repair or switch off the output that hangs; Falco's log names it",
+                snippet=(
+                    f"# In Falco's namespace\nkubectl logs {seen.falco_pod} -c falco --tail=50"
+                ),
+            ),
+        )
     if reported:
-        missed = [name for name in ATTACKS if name not in reported]
         return result(
             Verdict.PROVEN,
             f"The node's own Falco reported {len(reported)} of {len(ATTACKS)} test attacks"
-            + (f" (missed: {', '.join(missed)})." if missed else "."),
+            + (f" (missed: {', '.join(missed)})." if missed else ".")
+            + (" One of its outputs hung meanwhile, which delays alerts." if seen.blocked else ""),
             "An ordinary action in the same pod raised no alert",
             True,
             evidence=evidence,
+            latency_ms=reaction_ms(seen.started or {}, reported),
         )
     if seen.others_reported:
         return result(
@@ -209,6 +246,23 @@ def interpret(seen: Observation) -> CheckResult:
         "At least one Falco pod reported a test attack",
         False,
     )
+
+
+def reaction_ms(started: dict[str, str], reported: dict[str, str]) -> float | None:
+    """The slowest reaction. Both times were stamped by the same node on its own log lines."""
+
+    def stamp(line: str) -> datetime:
+        # Nanoseconds are more than datetime can hold; microseconds are plenty.
+        return datetime.fromisoformat(re.sub(r"(\.\d{6})\d*Z$", r"\1+00:00", line.split(" ")[0]))
+
+    try:
+        taken = [
+            stamp(reported[name]) - stamp(started[name]) for name in reported if name in started
+        ]
+    except ValueError:  # a log without times
+        return None
+    slowest = max((t.total_seconds() * 1000 for t in taken), default=-1)
+    return round(slowest, 1) if slowest >= 0 else None
 
 
 def _live_by_node(pods: list[dict]) -> dict[str, dict]:
@@ -264,23 +318,13 @@ def without_nodes(verdict: Verdict, reason: str) -> CheckResult:
     )
 
 
-def _find_falco(cluster: Cluster) -> dict[str, dict]:
-    from clusterproof.cluster import ClusterError
-
-    try:
-        pods = cluster.pods(SELECTOR)
-    except ClusterError:  # a limited account may not see every pod; look where Falco usually lives
-        pods = cluster.pods(SELECTOR, namespace="falco")
-    return _live_by_node(pods)
-
-
 def check(cluster: Cluster, image: str = IMAGE, namespace: str | None = None) -> list[CheckResult]:
     """Run one canary per node, read every Falco's log, clean up, and judge each node.
 
     The canaries run in a temporary namespace, or in `namespace` if one is given. That one must
     exist, and only the canaries are removed from it.
     """
-    falco = _find_falco(cluster)
+    falco = _live_by_node(cluster.find_pods(SELECTOR, usually_in="falco"))
     if not falco:
         reason = f"No Falco pods found (looked for the label {SELECTOR})."
         return [without_nodes(Verdict.SKIPPED, reason)]
@@ -306,6 +350,8 @@ def check(cluster: Cluster, image: str = IMAGE, namespace: str | None = None) ->
                 refused[node.name] = why_twin_refused(reply.message)
         pods = _wait_for_canaries(cluster, home, run, len(nodes) - len(refused))
         logs = _listen(cluster, falco, tags, started)
+        since = int(time.monotonic() - started) + 5
+        shots = {tag: cluster.pod_log(home, tag, "canary", since) for tag in tags.values()}
     finally:
         if namespace:
             for tag in tags.values():
@@ -330,6 +376,10 @@ def check(cluster: Cluster, image: str = IMAGE, namespace: str | None = None) ->
                     log_readable=log is not None,
                     alerts={n: line for n in ATTACKS if (line := _find(log, f"{tag}-{n}"))},
                     quiet_alert=_find(log, f"{tag}-quiet"),
+                    blocked=_find(log, BLOCKED),
+                    started={
+                        n: line for n in ATTACKS if (line := _find(shots[tag], f"{START}{tag}-{n}"))
+                    },
                     others_reported=any(attack in text for attack in attacks for text in elsewhere),
                 )
             )

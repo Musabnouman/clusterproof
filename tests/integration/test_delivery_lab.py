@@ -1,0 +1,111 @@
+"""Do alerts reach their destination? Falcosidekick with one that works, one that is missing, a cut
+link, no running pod, and a filter that lets nothing through.
+
+The receiver is a second Falcosidekick: it answers like a real webhook, but only to valid alerts.
+"""
+
+import json
+
+import pytest
+
+from .conftest import check, kubectl, run
+from .test_detection_lab import falco_repo, install  # noqa: F401  (falco_repo is a fixture)
+
+IMAGE = "docker.io/falcosecurity/falcosidekick:2.35.1"
+WORKING = "http://receiver.gt-alerts:8080"
+SIDEKICK = (
+    *("--set", "falcosidekick.enabled=true"),
+    *("--set", f"falcosidekick.config.webhook.address={WORKING}"),
+)
+MISSING = ("--set", "falcosidekick.config.alertmanager.hostport=http://nobody.gt-alerts:9093")
+CUT = {
+    "apiVersion": "networking.k8s.io/v1",
+    "kind": "NetworkPolicy",
+    "metadata": {"name": "gt-cut-falco-off", "namespace": "falco"},
+    "spec": {
+        "podSelector": {"matchLabels": {"app.kubernetes.io/name": "falco"}},
+        "policyTypes": ["Egress"],
+    },
+}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def receiver():
+    kubectl("create", "namespace", "gt-alerts")
+    in_it = ("--namespace", "gt-alerts")
+    kubectl("create", "deployment", "receiver", f"--image={IMAGE}", *in_it)
+    kubectl("expose", "deployment", "receiver", "--port=8080", "--target-port=2801", *in_it)
+    kubectl("rollout", "status", "deployment/receiver", "--timeout=90s", *in_it)
+    yield
+    kubectl("delete", "namespace", "gt-alerts", "--wait=false")
+
+
+def both_checks(tmp_path) -> tuple[dict[str, dict], dict[str | None, dict]]:
+    """What the detection check says about each node, and the delivery check about each place."""
+    image = "docker.io/library/alpine:3.22"
+    results = check(tmp_path, "-n", "kube-node-lease", "--canaries", "--canary-image", image)
+    found = {"detection/test-attacks": {}, "detection/alert-delivery": {}}
+    for (name, scope), result in results.items():
+        found.get(name, {})[scope] = result
+    return found["detection/test-attacks"], found["detection/alert-delivery"]
+
+
+def deliveries(tmp_path) -> dict[str | None, dict]:
+    nodes, places = both_checks(tmp_path)
+    assert 0 <= nodes["node/clusterproof-lab-worker"]["latency_ms"] < 1000
+    return places
+
+
+def run_fix(result: dict) -> str:
+    """Run the commands a failure suggests, exactly as printed."""
+    done = [run(*line.split()) for line in result["fix"]["snippet"].splitlines()]
+    assert all(command.returncode == 0 for command in done), [c.stderr for c in done]
+    return "\n".join(command.stdout for command in done)
+
+
+def test_each_destination_is_judged_on_its_own(tmp_path) -> None:
+    install(*SIDEKICK, *MISSING)
+    results = deliveries(tmp_path)
+    found = {scope: result["verdict"] for scope, result in results.items()}
+    assert found == {"destination/webhook": "proven", "destination/alertmanager": "failed"}
+    assert "nobody.gt-alerts" in run_fix(results["destination/alertmanager"])
+    assert "nobody.gt-alerts" not in json.dumps(results)  # an address can be a secret
+
+
+def test_a_cut_link_holds_back_every_alert_and_is_a_failure(tmp_path) -> None:
+    install(*SIDEKICK)
+    kubectl("apply", "-f", "-", stdin=json.dumps(CUT))
+    try:
+        nodes, places = both_checks(tmp_path)
+        assert any("holds back every alert" in node["reason"] for node in nodes.values())
+        [result] = places.values()
+        assert result["verdict"] == "failed"
+        assert "only 0 arrived" in result["reason"]
+        hints = run_fix(result)
+        assert "output timeout" in hints
+        assert "gt-cut-falco-off" in hints
+    finally:
+        in_it = ("--namespace", "falco")
+        kubectl("delete", "networkpolicy", "gt-cut-falco-off", *in_it)
+        # Falco still works through the alerts it held back; start the next test with a fresh one.
+        kubectl("rollout", "restart", "daemonset/falco", *in_it)
+        kubectl("rollout", "status", "daemonset/falco", "--timeout=90s", *in_it)
+
+
+def test_falcosidekick_without_a_running_pod_is_a_failure(tmp_path) -> None:
+    install(*SIDEKICK)
+    in_it = ("--namespace", "falco")
+    kubectl("scale", "deployment/falco-falcosidekick", "--replicas=0", *in_it)
+    selector = "app.kubernetes.io/name=falcosidekick"
+    kubectl("wait", "pods", f"--selector={selector}", "--for=delete", "--timeout=60s", *in_it)
+    [result] = deliveries(tmp_path).values()
+    assert result["verdict"] == "failed"
+    assert "none of its pods is ready" in result["reason"]
+    assert "0 desired" in run_fix(result)
+
+
+def test_a_destination_that_filters_everything_proves_nothing(tmp_path) -> None:
+    install(*SIDEKICK, "--set", "falcosidekick.config.webhook.minimumpriority=critical")
+    [result] = deliveries(tmp_path).values()
+    assert result["verdict"] == "inconclusive"
+    assert "sent none on" in result["reason"]

@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from rich.console import Console
 
 from clusterproof import __version__
-from clusterproof.checks import access, admission, detection
+from clusterproof.checks import access, admission, delivery, detection
 from clusterproof.model import Report, Target, Verdict
 from clusterproof.render import clean, render
 
@@ -128,7 +128,9 @@ def check(
             )
         if canaries:
             try:
-                results += detection.check(cluster, canary_image, canary_namespace)
+                before = delivery.start(cluster)
+                detected = detection.check(cluster, canary_image, canary_namespace)
+                results += [*detected, *delivery.check(cluster, before, detected)]
             except ClusterError as error:  # keep what the other checks found
                 results.append(detection.without_nodes(Verdict.INCONCLUSIVE, f"{error}."))
     except ClusterError as error:

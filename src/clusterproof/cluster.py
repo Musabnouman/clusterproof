@@ -161,7 +161,7 @@ class Cluster:
             return None
         return Review(answer["status"]["allowed"], answer["status"].get("reason", ""))
 
-    # The calls below are used only by the detection check, which runs real pods.
+    # The calls below are used only with --canaries, which runs real pods.
 
     def nodes(self) -> list[Node]:
         status, _, answer = self._request("GET", "/api/v1/nodes")
@@ -186,6 +186,32 @@ class Cluster:
             raise ClusterError(f"this account may not list pods ({answer.get('message', status)})")
         return answer["items"]
 
+    def find_pods(self, selector: str, usually_in: str) -> list[dict]:
+        """Pods matching a selector everywhere or, if this account may not look everywhere, in the
+        namespace where they usually live."""
+        try:
+            return self.pods(selector)
+        except ClusterError:
+            return self.pods(selector, namespace=usually_in)
+
+    def deployment_exists(self, selector: str, usually_in: str) -> bool:
+        """False also when this account may not look."""
+        query = (("labelSelector", selector),)
+        for path in ("deployments", f"namespaces/{usually_in}/deployments"):
+            status, _, answer = self._request("GET", f"/apis/apps/v1/{path}", query)
+            if status == 200:
+                return bool(answer["items"])
+        return False
+
+    def pod_get(self, namespace: str, pod: str, port: int, path: str) -> str | None:
+        """A page that a pod serves, fetched through the API server; None unless it answers 200."""
+        url = f"/api/v1/namespaces/{namespace}/pods/{pod}:{port}/proxy{path}"
+        try:
+            status, _, raw = self._send("GET", url)
+        except ClusterError:  # the API server waited for the pod in vain, as behind a firewall
+            return None
+        return raw.decode("utf-8", errors="replace") if status == 200 else None
+
     def create_namespace(self, name: str, labels: dict[str, str]) -> Reply:
         body = {
             "apiVersion": "v1",
@@ -205,8 +231,11 @@ class Cluster:
         self._request("DELETE", f"/api/v1/namespaces/{namespace}/pods/{name}")
 
     def pod_log(self, namespace: str, pod: str, container: str, since: int) -> str | None:
-        """The container's log of the last `since` seconds, or None if it may not be read."""
+        """The container's log of the last `since` seconds, or None if it may not be read.
+
+        Every line starts with the time at which the node received it.
+        """
         path = f"/api/v1/namespaces/{namespace}/pods/{pod}/log"
-        query = (("container", container), ("sinceSeconds", str(since)))
+        query = (("container", container), ("sinceSeconds", str(since)), ("timestamps", "true"))
         status, _, raw = self._send("GET", path, query)
         return raw.decode("utf-8", errors="replace") if status == 200 else None

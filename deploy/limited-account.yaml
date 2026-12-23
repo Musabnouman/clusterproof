@@ -75,7 +75,7 @@ spec:
   policyName: clusterproof-dry-runs-only
   validationActions: ["Deny"]
 ---
-# For `check --canaries`: run and remove test pods, in this namespace only.
+# For `check --canaries`: run test pods, read what they print, and remove them, in this namespace only.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -85,6 +85,9 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["list", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

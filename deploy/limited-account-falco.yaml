@@ -1,4 +1,5 @@
-# Only for `check --canaries`: lets ClusterProof's limited account find Falco and read its log.
+# Only for `check --canaries`: lets ClusterProof's limited account find Falco, read its log, and read
+# how many alerts Falcosidekick delivered.
 # If Falco does not run in the namespace "falco", change the two lines marked below.
 #
 #   kubectl apply -f deploy/limited-account-falco.yaml
@@ -14,6 +15,14 @@ rules:
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
+  # Falcosidekick's counts are a web page of its pods. This also allows reading (not sending to) any
+  # other page that pods in this namespace serve. Without Falcosidekick, delete the two rules below.
+  - apiGroups: [""]
+    resources: ["pods/proxy"]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

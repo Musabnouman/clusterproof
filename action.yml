@@ -1,0 +1,95 @@
+# ClusterProof as a step in a GitHub Actions workflow. How to use it: docs/github-action.md
+name: ClusterProof
+description: Test whether the security controls of a Kubernetes cluster really work, not just whether they are installed.
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  namespaces:
+    description: Namespaces to test, separated by spaces. Default is every namespace except those starting with kube-.
+    default: ""
+  canaries:
+    description: Set this to "true" to also test Falco, its alerts, and network policies. That runs a few small pods.
+    default: "false"
+  baseline:
+    description: An earlier report. Then only what got worse since fails the step.
+    default: ""
+  kubeconfig:
+    description: The kubeconfig file to use. Default is the one that kubectl uses.
+    default: ""
+  context:
+    description: The kubeconfig context to test. Default is the current one.
+    default: ""
+  fail:
+    description: Set this to "false" to only report. By default the step fails if a check failed.
+    default: "true"
+
+outputs:
+  report:
+    description: Path of the full report, a JSON file. It is there even if the step failed.
+    value: ${{ steps.check.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install ClusterProof
+      shell: bash
+      env:
+        VENV: ${{ runner.temp }}/clusterproof
+        CODE: ${{ github.action_path }}
+      run: |
+        if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))'; then
+          echo "::error::ClusterProof needs Python 3.12 or newer. Add actions/setup-python before this step."
+          exit 1
+        fi
+        # Its own environment, so that nothing changes for the other steps. Every library is checked
+        # against the hash in requirements.txt.
+        python3 -m venv "$VENV"
+        "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check \
+          --require-hashes --only-binary=:all: -r "$CODE/requirements.txt"
+
+    - name: Test the cluster
+      id: check
+      shell: bash
+      # Inputs come in as variables. Pasted into the script, they could run commands of their own.
+      env:
+        VENV: ${{ runner.temp }}/clusterproof
+        PYTHONPATH: ${{ github.action_path }}/src
+        COLUMNS: "110"
+        NAMESPACES: ${{ inputs.namespaces }}
+        CANARIES: ${{ inputs.canaries }}
+        BASELINE: ${{ inputs.baseline }}
+        KUBECONFIG_FILE: ${{ inputs.kubeconfig }}
+        CONTEXT: ${{ inputs.context }}
+        FAIL: ${{ inputs.fail }}
+      run: |
+        set -f # a * in a namespace name must not become a list of files
+        clusterproof() { "$VENV/bin/python" -m clusterproof "$@"; }
+        # A folder of its own for every run: a job may use this action more than once.
+        report="$(mktemp -d "$RUNNER_TEMP/clusterproof-report.XXXXXX")/report.json"
+        args=(--output "$report")
+        for name in $NAMESPACES; do args+=(--namespace "$name"); done
+        if [ "$CANARIES" = true ]; then args+=(--canaries); fi
+        if [ -n "$BASELINE" ]; then args+=(--baseline "$BASELINE"); fi
+        if [ -n "$KUBECONFIG_FILE" ]; then args+=(--kubeconfig "$KUBECONFIG_FILE"); fi
+        if [ -n "$CONTEXT" ]; then args+=(--context "$CONTEXT"); fi
+        if [ "$FAIL" = true ]; then args+=(--exit-code 1); fi
+
+        code=0
+        clusterproof check "${args[@]}" || code=$?
+        if [ -f "$report" ]; then
+          echo "report=$report" >> "$GITHUB_OUTPUT"
+          # The same card on the run's summary page. Escaped, because it quotes the cluster.
+          {
+            echo "<pre>"
+            clusterproof show "$report" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'
+            echo "</pre>"
+          } >> "$GITHUB_STEP_SUMMARY"
+          # No answer is not good news. Without this, a green step would hide it.
+          unsure="$(grep -c '"verdict": "inconclusive"' "$report" || true)"
+          if [ "$unsure" -gt 0 ]; then
+            echo "::warning title=ClusterProof::Checks without an answer: $unsure. The log says why."
+          fi
+        fi
+        exit "$code"

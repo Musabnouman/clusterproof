@@ -18,6 +18,61 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  github-action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to a commit, not a tag: a tag can be moved to other code later.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # do not leave the token on disk for later steps
+      - name: Create a cluster with a guarded and an open namespace
+        run: |
+          kind create cluster --wait 2m
+          kubectl create namespace guarded
+          kubectl label namespace guarded pod-security.kubernetes.io/enforce=baseline
+          kubectl create namespace open
+      - name: The guarded namespace passes
+        id: guarded
+        uses: ./
+        with:
+          namespaces: guarded
+      - name: The open one fails the step
+        id: open
+        uses: ./
+        continue-on-error: true
+        with:
+          namespaces: guarded open
+      - name: Unless its failures were accepted before
+        uses: ./
+        with:
+          namespaces: guarded open
+          baseline: ${{ steps.open.outputs.report }}
+      - name: Or the step should only report
+        uses: ./
+        with:
+          fail: "false"
+      - name: A namespace that does not exist is an error, not a success
+        id: typo
+        uses: ./
+        continue-on-error: true
+        with:
+          namespaces: gaurded
+          fail: "false"
+      - name: Compare with what should have happened
+        env:
+          OPEN: ${{ steps.open.outcome }}
+          TYPO: ${{ steps.typo.outcome }}
+          GUARDED_REPORT: ${{ steps.guarded.outputs.report }}
+          OPEN_REPORT: ${{ steps.open.outputs.report }}
+        run: |
+          set -x
+          test "$OPEN" = failure
+          test "$TYPO" = failure
+          test "$GUARDED_REPORT" != "$OPEN_REPORT"
+          test "$(jq '[.results[] | select(.verdict != "proven")] | length' "$GUARDED_REPORT")" = 0
+          test "$(jq '[.results[] | select(.verdict == "failed") | .scope] | unique | join(",")' "$OPEN_REPORT")" = '"namespace/open"'
+
   lab:
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest # brings kind, kubectl and Helm

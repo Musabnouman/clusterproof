@@ -90,6 +90,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 | Read this | To |
 |---|---|
 | [Using ClusterProof](docs/usage.md) | install it, choose a cluster, use it in CI, read the JSON report, solve problems |
+| [Use it on GitHub](docs/github-action.md) | test every change of your policies before it is merged |
 | [Run it on a schedule](docs/schedule.md) | let it test every hour, and get a warning when a protection breaks |
 | [The checks](docs/checks.md) | see what each check does and what its answers mean |
 | [How it works](docs/how-it-works.md) | understand the design and the reasons behind it |
@@ -104,7 +105,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 - [x] Do alerts reach their destination, and how fast does Falco react?
 - [x] Do network policies really block traffic, on every node?
 - [x] Run inside the cluster on a schedule, and warn when a protection breaks
-- [ ] A ready-made GitHub Action: test a policy change in a throwaway cluster before it is merged
+- [x] A ready-made GitHub Action: test a policy change in a throwaway cluster before it is merged
 - [ ] A benchmark: which tools notice when a protection silently stops?
 
 ## Security

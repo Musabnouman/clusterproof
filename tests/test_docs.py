@@ -13,12 +13,9 @@ from clusterproof.model import Report, Verdict
 ROOT = Path(__file__).parents[1]
 PAGES = [
     *(ROOT / name for name in ("README.md", "CONTRIBUTING.md", "SECURITY.md")),
-    *(ROOT / "docs" / f"{name}.md" for name in ("usage", "checks", "how-it-works")),
-    *(ROOT / "docs" / f"{name}.md" for name in ("threat-model", "lab")),
-    *(
-        ROOT / "research" / name / "README.md"
-        for name in ("01-lab-ground-truth", "02-blocked-output")
-    ),
+    # HANDOFF.md holds the author's own notes and is not part of the repository.
+    *sorted(page for page in (ROOT / "docs").glob("*.md") if page.name != "HANDOFF.md"),
+    *sorted((ROOT / "research").glob("*/README.md")),
 ]
 
 

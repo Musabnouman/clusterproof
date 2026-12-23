@@ -82,6 +82,8 @@ Look for `fix.snippet`. After a fix, run the check again. That matters: when two
 
 ## Use it in CI
 
+On GitHub, use the [ready-made action](github-action.md): it tests your policies in a throwaway cluster before a change is merged. Everywhere else, install ClusterProof in the pipeline and run it like this.
+
 By default the exit code is 0 even when a check fails, so that a first look never breaks anything. In a pipeline, ask for a failure:
 
 ```shell

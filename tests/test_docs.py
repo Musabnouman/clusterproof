@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
+from typer.main import get_command
 
 from clusterproof.checks import access, admission, detection
 from clusterproof.cli import app
@@ -41,8 +41,8 @@ def test_links_between_pages_work(page: Path) -> None:
 
 
 def test_every_option_is_documented_and_every_documented_option_exists() -> None:
-    shown = CliRunner().invoke(app, ["check", "--help"], env={"COLUMNS": "200"}).output
-    exists = set(re.findall(r"--[a-z][a-z-]+", shown)) - {"--help"}
+    check = get_command(app).commands["check"]
+    exists = {name for option in check.params for name in option.opts if name.startswith("--")}
     table = read("docs/usage.md").split("## Options of `check`")[1].split("##")[0]
     documented = set(re.findall(r"--[a-z][a-z-]+", table))
     assert documented == exists

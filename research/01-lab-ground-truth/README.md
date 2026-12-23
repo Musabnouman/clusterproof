@@ -84,6 +84,18 @@ A fresh lab with Kyverno 1.19.2 (chart 3.9.2) and one classic `ClusterPolicy` th
 
 In U2 the only sign is the policy's own status: `READY: False`, "policy is not enforced: legacy kyverno.io policies are no longer supported". A deployment that never looks there reports success while the protection is gone. The chart's documented override (`acknowledgeLegacyPoliciesNotEnforced`) would lead to the same state, knowingly; it was not tested.
 
+### A Falco that stops watching (2026-12-22, Falco 0.45.2, chart 9.2.2)
+
+Each situation was created on purpose, then tested with `clusterproof check --canaries`. The same five are now automatic tests in [`tests/integration`](../../tests/integration/test_detection_lab.py).
+
+| # | Situation | What Kubernetes showed | What the test found |
+|---|---|---|---|
+| F1 | default installation, one reserved node | 2 of 2 Falco pods ready | no Falco on the reserved node; after the printed fix, all three nodes *proven* |
+| F2 | the Falco process on one node frozen (`kill -STOP`) | the pod stayed `1/1 Running` when we looked; Kubernetes restarts it only after its health check has failed several times | *failed* on that node: it reported none of the test attacks |
+| F3 | an update with a broken custom rule | one pod in `CrashLoopBackOff`; the update stops there, the other nodes keep the old version | *failed* on exactly that node |
+| F4 | Falco not writing alerts to its log | everything running | *inconclusive* everywhere: the check reads that log, so it cannot tell |
+| F5 | no Falco | nothing | *skipped* |
+
 ## Why these happen
 
 - **One kernel.** kind's "nodes" are containers on one machine, so they share one Linux kernel (every node reports kernel `6.18.58.1-microsoft-standard-WSL2`). Falco's eBPF sensor watches the whole kernel, so each Falco pod sees every container on the machine, whichever node it belongs to and even outside the cluster. In a real cluster each node has its own kernel, and a node without Falco is simply blind.

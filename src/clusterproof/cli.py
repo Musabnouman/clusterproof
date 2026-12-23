@@ -31,16 +31,26 @@ def _print_version(value: bool) -> None:
         raise typer.Exit()
 
 
+class _Output(Console):
+    def on_broken_pipe(self) -> None:
+        # rich would end the whole program here, before the JSON report is saved.
+        raise BrokenPipeError(errno.EPIPE, "nobody reads the output any more")
+
+
+def _mute() -> None:
+    """Send the rest of the output nowhere. Python flushes once more on exit and would complain."""
+    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
 def _print(report: Report) -> None:
-    """Print the report card, and stop quietly when nobody reads it any more, as with `| head`."""
+    """Print the report card; go on quietly when nobody reads it any more, as with `| head`."""
     try:
-        render(report, Console())
+        render(report, _Output())
         sys.stdout.flush()
     except OSError as error:
         if error.errno not in (errno.EPIPE, errno.EINVAL):  # Windows says EINVAL for a closed pipe
             raise
-        # Python flushes once more on exit; point that at nowhere, or it would complain again.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        _mute()
 
 
 @app.callback()

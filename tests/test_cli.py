@@ -191,3 +191,16 @@ def test_a_reader_that_stops_early_gets_no_error_page(sample_path) -> None:
     process.stderr.close()
     assert process.wait(timeout=60) == 0, errors
     assert errors == ""
+
+
+def test_the_json_report_is_saved_even_if_printing_stops_early(
+    fake_cluster, monkeypatch, tmp_path
+) -> None:
+    def closed_pipe(report, console) -> None:
+        console.on_broken_pipe()  # what rich calls when the reader has gone
+
+    monkeypatch.setattr("clusterproof.cli.render", closed_pipe)
+    monkeypatch.setattr("clusterproof.cli._mute", lambda: None)  # keep pytest's own output
+    out = tmp_path / "report.json"
+    assert runner.invoke(app, ["check", "--output", str(out), "--exit-code", "3"]).exit_code == 3
+    assert Report.model_validate_json(out.read_text(encoding="utf-8")).results

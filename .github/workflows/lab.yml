@@ -50,3 +50,12 @@ jobs:
           --namespace kyverno --create-namespace --values lab/kyverno-values.yaml --wait --timeout 5m
       - name: Test
         run: pytest tests/integration/test_${{ matrix.part }}_lab.py -v
+      - name: Show the cluster after a failure
+        if: failure()
+        run: |
+          kubectl get pods,networkpolicies --all-namespaces --output wide
+          kubectl get events --all-namespaces --sort-by .lastTimestamp | tail -40
+          for app in falco falcosidekick; do
+            kubectl logs --namespace falco --selector "app.kubernetes.io/name=$app" --all-containers \
+              --prefix --timestamps --tail 60 || true
+          done

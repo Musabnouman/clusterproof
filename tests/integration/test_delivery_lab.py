@@ -31,6 +31,9 @@ CUT = {
 
 @pytest.fixture(scope="module", autouse=True)
 def receiver():
+    run(
+        "kubectl", "delete", "namespace", "gt-alerts", "--ignore-not-found"
+    )  # waits until it is gone
     kubectl("create", "namespace", "gt-alerts")
     in_it = ("--namespace", "gt-alerts")
     kubectl("create", "deployment", "receiver", f"--image={IMAGE}", *in_it)
@@ -52,7 +55,9 @@ def both_checks(tmp_path) -> tuple[dict[str, dict], dict[str | None, dict]]:
 
 def deliveries(tmp_path) -> dict[str | None, dict]:
     nodes, places = both_checks(tmp_path)
-    assert 0 <= nodes["node/clusterproof-lab-worker"]["latency_ms"] < 1000
+    worker = nodes["node/clusterproof-lab-worker"]
+    assert worker["verdict"] == "proven", worker["reason"]
+    assert 0 <= worker["latency_ms"] < 1000
     return places
 
 
@@ -77,9 +82,10 @@ def test_a_cut_link_holds_back_every_alert_and_is_a_failure(tmp_path) -> None:
     kubectl("apply", "-f", "-", stdin=json.dumps(CUT))
     try:
         nodes, places = both_checks(tmp_path)
-        assert any("holds back every alert" in node["reason"] for node in nodes.values())
+        reasons = [node["reason"] for node in nodes.values()]
+        assert any("holds back every alert" in reason for reason in reasons), reasons
         [result] = places.values()
-        assert result["verdict"] == "failed"
+        assert result["verdict"] == "failed", result["reason"]
         assert "only 0 arrived" in result["reason"]
         hints = run_fix(result)
         assert "output timeout" in hints
@@ -99,7 +105,7 @@ def test_falcosidekick_without_a_running_pod_is_a_failure(tmp_path) -> None:
     selector = "app.kubernetes.io/name=falcosidekick"
     kubectl("wait", "pods", f"--selector={selector}", "--for=delete", "--timeout=60s", *in_it)
     [result] = deliveries(tmp_path).values()
-    assert result["verdict"] == "failed"
+    assert result["verdict"] == "failed", result["reason"]
     assert "none of its pods is ready" in result["reason"]
     assert "0 desired" in run_fix(result)
 

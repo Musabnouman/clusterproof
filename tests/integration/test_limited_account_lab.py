@@ -6,7 +6,7 @@ import pytest
 
 from .conftest import CONTEXT, check, kubectl, run
 from .test_delivery_lab import SIDEKICK, receiver  # noqa: F401  (receiver is a fixture)
-from .test_detection_lab import install
+from .test_detection_lab import falco_repo, install  # noqa: F401  (falco_repo is a fixture)
 
 DEPLOY = Path(__file__).parents[2] / "deploy"
 FILES = [
@@ -17,7 +17,7 @@ IMAGE = "docker.io/library/alpine:3.22"
 
 
 @pytest.fixture(scope="module", autouse=True)
-def account(receiver):  # noqa: F811
+def account(falco_repo, receiver):  # noqa: F811
     install(*SIDEKICK)
     kubectl("apply", *FILES)
     kubectl("create", "namespace", "gt-guarded")

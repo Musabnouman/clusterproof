@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from clusterproof.cluster import Cluster
 
 CHECK_ID = "detection/test-attacks"
-TITLE = "Falco reports test attacks on this node"
+TITLE = "Falco notices test attacks"
 SELECTOR = "app.kubernetes.io/name=falco"  # the label Falco's Helm chart puts on its pods
 IMAGE = (
     "registry.k8s.io/e2e-test-images/busybox:1.37.0-2"
@@ -174,18 +174,17 @@ def interpret(seen: Observation) -> CheckResult:
         )
     reported = seen.alerts or {}
     evidence = [
-        Evidence(kind="alert", summary=f"{name}: reported", detail=line[:1000])
+        Evidence(kind="alert", summary=f"{name}: reported by {seen.falco_pod}", detail=line[:1000])
         for name, line in reported.items()
     ]
     if reported:
         missed = [name for name in ATTACKS if name not in reported]
         return result(
             Verdict.PROVEN,
-            f"Falco on this node reported {len(reported)} of {len(ATTACKS)} test attacks"
+            f"The node's own Falco reported {len(reported)} of {len(ATTACKS)} test attacks"
             + (f" (missed: {', '.join(missed)})." if missed else "."),
             "An ordinary action in the same pod raised no alert",
             True,
-            decided_by=f"Falco pod {seen.falco_pod}",
             evidence=evidence,
         )
     if seen.others_reported:
@@ -261,7 +260,7 @@ def check(cluster: Cluster, image: str = IMAGE) -> list[CheckResult]:
         return [
             CheckResult(
                 check_id=CHECK_ID,
-                title="Falco reports test attacks",
+                title=TITLE,
                 control=Control.RUNTIME_DETECTION,
                 verdict=Verdict.SKIPPED,
                 reason=f"No Falco pods found (looked for the label {SELECTOR}).",
@@ -279,7 +278,7 @@ def check(cluster: Cluster, image: str = IMAGE) -> list[CheckResult]:
         return [
             CheckResult(
                 check_id=CHECK_ID,
-                title="Falco reports test attacks",
+                title=TITLE,
                 control=Control.RUNTIME_DETECTION,
                 verdict=Verdict.INCONCLUSIVE,
                 reason=f"The temporary namespace was refused: {why_twin_refused(created.message)}.",

@@ -171,3 +171,10 @@ def test_text_from_a_cluster_cannot_rewrite_the_report(sample_report: Report, tr
     assert "\x1b" not in text
     assert "\u202e" not in text
     assert [line for line in text.splitlines() if line.strip().startswith("PROVEN")] == []
+
+
+def test_what_needs_attention_comes_first(sample_report: Report) -> None:
+    sample_report.results.sort(key=lambda result: result.verdict is Verdict.FAILED)
+    text = card(sample_report)
+    admission = text[text.index("ADMISSION") : text.index("RUNTIME-DETECTION")]
+    assert admission.index("FAILED") < admission.index("PROVEN")

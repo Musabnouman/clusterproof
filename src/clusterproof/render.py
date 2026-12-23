@@ -14,6 +14,12 @@ STYLE = {
     Verdict.INCONCLUSIVE: "yellow",
     Verdict.SKIPPED: "dim",
 }
+ATTENTION = (
+    Verdict.FAILED,
+    Verdict.INCONCLUSIVE,
+    Verdict.PROVEN,
+    Verdict.SKIPPED,
+)  # printing order
 LABEL_WIDTH = max(len(verdict.value) for verdict in Verdict)  # same column width in every section
 NAMES_SHOWN = 10  # of a group of alike results; the JSON report lists every one
 
@@ -87,7 +93,7 @@ def render(report: Report, console: Console) -> None:
     header += f" | cluster {_plain(target.cluster)}"
     if target.kubernetes_version:
         header += f" | Kubernetes {_plain(target.kubernetes_version)}"
-    console.print(header)
+    console.print(header, highlight=False)
 
     for control in Control:
         results = [result for result in report.results if result.control == control]
@@ -101,7 +107,7 @@ def render(report: Report, console: Console) -> None:
         groups: dict[tuple, list[CheckResult]] = {}
         for result in results:
             groups.setdefault(_alike(result), []).append(result)
-        for group in groups.values():
+        for group in sorted(groups.values(), key=lambda g: ATTENTION.index(g[0].verdict)):
             verdict = group[0].verdict
             table.add_row(f"[{STYLE[verdict]}]{verdict.value.upper()}[/]", _details(group))
         console.print(Padding(table, (0, 0, 0, 2)))
@@ -111,7 +117,8 @@ def render(report: Report, console: Console) -> None:
         f"\n[bold]{report.count(Verdict.PROVEN)} of {tested} proven[/bold]"
         f" | {report.count(Verdict.FAILED)} failed"
         f" | {report.count(Verdict.INCONCLUSIVE)} inconclusive"
-        f" | {report.count(Verdict.SKIPPED)} skipped"
+        f" | {report.count(Verdict.SKIPPED)} skipped",
+        highlight=False,
     )
     if any(result.fix and result.fix.snippet for result in report.results):
         console.print(

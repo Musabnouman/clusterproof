@@ -40,9 +40,11 @@ ATTACKS = {
 START = "starting "  # printed right before each attack
 QUIET = "cat /etc/hostname /tmp/{tag}"  # ordinary behaviour: must raise no alert
 
-# Falco sends each alert to all its outputs in turn. One that does not answer, such as a web address
-# behind a firewall, holds up all others and every later alert. Falco then logs this.
-BLOCKED = "output channels are blocked"
+# Falco sends each alert to all its outputs in turn, so one bad output holds up every alert behind
+# it. It logs the first of these for an output that does not answer, and the second for one that
+# cannot be reached, such as Falcosidekick without a running pod. Each of those failures takes up to
+# a second, because Linux sends only one refusal per second to the same receiver.
+HELD_UP = ("output channels are blocked", "libcurl failed to perform call")
 
 
 @dataclass(frozen=True)
@@ -58,7 +60,7 @@ class Observation:
     log_readable: bool = True
     alerts: dict[str, str] | None = None  # attack -> this node's Falco alert line
     quiet_alert: str | None = None  # an alert about the ordinary action, which should not exist
-    blocked: str | None = None  # Falco's own warning that its outputs are stuck
+    held_up: str | None = None  # Falco's own complaint about an output that holds up the others
     others_reported: bool = False  # Falco on another node reported a test attack
     started: dict[str, str] | None = None  # attack -> the canary's own log line right before it
 
@@ -149,20 +151,22 @@ def interpret(seen: Observation) -> CheckResult:
         for name, line in reported.items()
     ]
     missed = [name for name in ATTACKS if name not in reported]
-    if missed and seen.blocked:
+    # Alerts leave Falco in order: if it reported the last attack, no earlier one is waiting.
+    waiting = missed[-1:] == list(ATTACKS)[-1:]
+    if waiting and seen.held_up:
         return result(
             Verdict.FAILED,
             f"Falco reported {len(reported)} of {len(ATTACKS)} test attacks in time. One of its "
-            "outputs hangs, and that holds back every alert, even in its own log.",
+            "outputs does not work, and that holds back every alert, even in its own log.",
             "The test pod ran on this node, so there was something to report",
             True,
             evidence=[
-                Evidence(kind="log", summary="Falco's own warning", detail=seen.blocked),
+                Evidence(kind="log", summary="Falco's own complaint", detail=seen.held_up),
                 *evidence,
             ],
             latency_ms=reaction_ms(seen.started or {}, reported),
             fix=Fix(
-                summary="Repair or switch off the output that hangs; Falco's log names it",
+                summary="Repair or switch off the output that Falco's log complains about",
                 snippet=(
                     f"# In Falco's namespace\nkubectl logs {seen.falco_pod} -c falco --tail=50"
                 ),
@@ -173,7 +177,7 @@ def interpret(seen: Observation) -> CheckResult:
             Verdict.PROVEN,
             f"The node's own Falco reported {len(reported)} of {len(ATTACKS)} test attacks"
             + (f" (missed: {', '.join(missed)})." if missed else ".")
-            + (" One of its outputs hung meanwhile, which delays alerts." if seen.blocked else ""),
+            + (" One of its outputs does not work, which delays alerts." if seen.held_up else ""),
             "An ordinary action in the same pod raised no alert",
             True,
             evidence=evidence,
@@ -245,9 +249,9 @@ def _down(pod: dict) -> str | None:
     return f"still starting ({status.get('phase', 'unknown')})"
 
 
-def hangs(result: CheckResult) -> bool:
-    """Does this result say that Falco is stuck on one of its outputs?"""
-    return any(BLOCKED in (proof.detail or "") for proof in result.evidence)
+def held_up(result: CheckResult) -> bool:
+    """Does this result say that alerts wait behind an output that does not work?"""
+    return any(_find(proof.detail, *HELD_UP) for proof in result.evidence)
 
 
 def without_nodes(verdict: Verdict, reason: str) -> CheckResult:
@@ -310,7 +314,7 @@ def _observe(home: Camp, falco: dict[str, dict], image: str) -> list[Observation
                 log_readable=log is not None,
                 alerts={n: line for n in ATTACKS if (line := _find(log, f"{tag}-{n}"))},
                 quiet_alert=_find(log, f"{tag}-quiet"),
-                blocked=_find(log, BLOCKED) or _stuck_before(cluster, falco.get(node.name)),
+                held_up=_find(log, *HELD_UP) or _stuck_before(cluster, falco.get(node.name)),
                 started={
                     n: line for n in ATTACKS if (line := _find(shots[tag], f"{START}{tag}-{n}"))
                 },
@@ -349,9 +353,11 @@ def _stuck_before(cluster: Cluster, falco: dict | None) -> str | None:
     if falco is None:
         return None
     meta = falco["metadata"]
-    return _find(cluster.last_log_line(meta["namespace"], meta["name"], "falco"), BLOCKED)
+    return _find(cluster.last_log_line(meta["namespace"], meta["name"], "falco"), *HELD_UP)
 
 
-def _find(log: str | None, tag: str) -> str | None:
-    """The first log line that carries the tag."""
-    return next((line for line in (log or "").splitlines() if tag in line), None)
+def _find(log: str | None, *words: str) -> str | None:
+    """The first log line that contains one of these."""
+    return next(
+        (line for line in (log or "").splitlines() if any(word in line for word in words)), None
+    )

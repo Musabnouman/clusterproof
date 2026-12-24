@@ -2,7 +2,7 @@
 
 import pytest
 
-from clusterproof.checks import delivery
+from clusterproof.checks import delivery, detection
 from clusterproof.checks.delivery import PORT, SELECTOR
 from clusterproof.model import CheckResult, Control, Evidence, PositiveControl, Verdict
 
@@ -164,16 +164,17 @@ def test_without_alerts_nothing_is_claimed(found: CheckResult, verdicts: list) -
     assert [result.verdict for result in results] == verdicts
 
 
-def stuck() -> CheckResult:
-    """What the detection check says about a Falco that hangs before its first test alert."""
-    complaint = '"http" output timeout, all output channels are blocked'
-    warning = Evidence(kind="log", summary="Falco's own warning", detail=complaint)
+def stuck(complaint: str = detection.HELD_UP[0]) -> CheckResult:
+    """What the detection check says about a Falco whose first test alert is still waiting."""
+    warning = Evidence(kind="log", summary="Falco's own complaint", detail=complaint)
     return detected(Verdict.FAILED, alerts=0).model_copy(update={"evidence": [warning]})
 
 
-def test_a_stuck_falco_delivers_nothing_and_that_is_a_failure() -> None:
+@pytest.mark.parametrize("complaint", detection.HELD_UP)
+def test_a_stuck_falco_delivers_nothing_and_that_is_a_failure(complaint: str) -> None:
     cluster = FakeCluster(page())
-    [result] = delivery.check(cluster, delivery.start(cluster), [stuck(), detected(alerts=0)])
+    seen = [stuck(complaint), detected(alerts=0)]
+    [result] = delivery.check(cluster, delivery.start(cluster), seen)
     assert result.verdict is Verdict.FAILED
     assert "No test alert left Falco" in result.reason
     assert "Falco itself says that alerts are waiting" in result.positive_control.description

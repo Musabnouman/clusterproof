@@ -187,7 +187,7 @@ def check(
         reason = "No Falcosidekick found, so ClusterProof cannot see where Falco's alerts go."
         return [_result(Verdict.SKIPPED, reason)]
     raised = sum(proof.kind == "alert" for result in detected for proof in result.evidence)
-    if not raised and not any(detection.hangs(result) for result in detected):
+    if not raised and not any(detection.held_up(result) for result in detected):
         reason = "Falco's log shows no test alert, so there was nothing to deliver."
         return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
     something = (
@@ -208,7 +208,7 @@ def check(
     namespace = pods[0]["metadata"]["namespace"]
     if not raised:
         reason = (
-            "No test alert left Falco: it hangs on one of its outputs, and every alert waits "
+            "No test alert left Falco: one of its outputs does not work, and every alert waits "
             "behind that one."
         )
         fix = _repair_the_link(namespace)

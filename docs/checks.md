@@ -118,7 +118,7 @@ Each action carries a random tag. ClusterProof reads Falco's log on that node an
 | **Failed**: no Falco pod runs on this node | Often a reserved node, such as a GPU machine, with a taint that Falco does not tolerate. The report names the taint. | Let Falco tolerate it. |
 | **Failed**: Falco's pod is not working | It keeps crashing. A broken custom rule is a common cause. | Read its previous log. The report has the command. |
 | **Failed**: reported none of the test attacks | It runs but is blind, while Falco on another node reported the same kind of attack. | Read its log, then restart it. |
-| **Failed**: one of its outputs hangs | Falco sends every alert to all its outputs, one after the other. If one of them does not answer, all alerts wait, even those for Falco's own log. [We measured how long.](../research/02-blocked-output/README.md) | Repair that output or switch it off. Falco's log names it. |
+| **Failed**: one of its outputs does not work | Falco sends every alert to all its outputs, one after the other. If one of them does not answer or cannot be reached, all alerts wait, even those for Falco's own log. [We measured how long.](../research/02-blocked-output/README.md) | Repair that output or switch it off. Falco's log says what is wrong; the report quotes it. |
 | **Inconclusive** | The pod could not run, Falco's log could not be read, or no Falco anywhere reported anything. | The reason says which. |
 | **Skipped** | No Falco was found. ClusterProof looks for the label `app.kubernetes.io/name=falco`, which Falco's Helm chart sets. | Install Falco, or leave out `--canaries`. |
 
@@ -141,7 +141,7 @@ Each action carries a random tag. ClusterProof reads Falco's log on that node an
 | **Proven** | The destination, Slack for example, accepted every alert that was sent to it during the test. | Ask once whether a person really saw them. ClusterProof cannot know that. |
 | **Failed**: … did not get through | The destination refused alerts or did not answer. | Falcosidekick's log names the error. The report does not repeat it, because it contains the destination's address, which is often a secret. |
 | **Failed**: only … arrived at Falcosidekick | Alerts were lost between Falco and Falcosidekick. | Check the address in Falco's settings (`http_output`) and your network policies. |
-| **Failed**: no test alert left Falco | Falco hangs on one of its outputs, and every alert waits behind that one. | Falco's log names the output. If it is `http`, that is the link to Falcosidekick. |
+| **Failed**: no test alert left Falco | One of Falco's outputs does not work, and every alert waits behind that one. | Look at Falco's log. `http` and `libcurl` mean the link to Falcosidekick. |
 | **Failed**: none of its pods is ready | Falcosidekick is installed but not running. | Bring it back. |
 | **Inconclusive**: … sent none on | Falcosidekick has no destination, or only one that takes nothing up to the priority *Critical*. | Decide whether that is what you want. |
 | **Skipped** | No Falcosidekick was found. ClusterProof looks for the label `app.kubernetes.io/name=falcosidekick`, which its Helm chart sets. | If your alerts travel another way, test that way by hand. |

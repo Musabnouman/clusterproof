@@ -19,11 +19,13 @@ ALERT = (
 
 # Recorded from a Falco whose link to Falcosidekick was cut.
 STUCK = 'Wed Dec 23 14:42:19 2026: "http" output timeout, all output channels are blocked'
+# Recorded from a Falco whose Falcosidekick had no running pod.
+REFUSED = "Wed Dec 23 16:58:07 2026: libcurl failed to perform call: Couldn't connect to server"
 
 
 def log_of(script: str, noisy: bool = False) -> str:
     """What Falco logs about this script: 250 ms after each attack, stamped by the node."""
-    attacks = [c for c in script.split("; ") if c.startswith(("nc", "find"))]
+    attacks = [c for c in script.split("; ") if c.startswith(("nc", "find", "cp"))]
     attacks += [c for c in script.split("; ") if noisy and c.startswith("cat")]
     return "\n".join(
         f"2026-12-23T14:28:06.250000001Z {ALERT.format(tag=command)}" for command in attacks
@@ -64,9 +66,16 @@ def seen(**changes) -> Observation:
         ({"quiet_alert": "line"}, Verdict.INCONCLUSIVE, "ordinary action"),
         ({"log_readable": False}, Verdict.INCONCLUSIVE, "may not read"),
         ({"problem": "ErrImagePull (no such image)"}, Verdict.INCONCLUSIVE, "ErrImagePull"),
-        ({"alerts": {"netcat": "line"}, "blocked": STUCK}, Verdict.FAILED, "1 of 3"),
-        ({"alerts": {}, "blocked": STUCK}, Verdict.FAILED, "holds back every alert"),
-        ({"blocked": STUCK}, Verdict.PROVEN, "delays alerts"),
+        ({"alerts": {"netcat": "line"}, "held_up": STUCK}, Verdict.FAILED, "1 of 3"),
+        ({"alerts": {}, "held_up": STUCK}, Verdict.FAILED, "holds back every alert"),
+        ({"alerts": {}, "held_up": REFUSED}, Verdict.FAILED, "holds back every alert"),
+        ({"held_up": REFUSED}, Verdict.PROVEN, "delays alerts"),
+        # The last attack was reported, so the first one is not waiting: Falco has no rule for it.
+        (
+            {"alerts": {"keys": "line", "dropped": "line"}, "held_up": REFUSED},
+            Verdict.PROVEN,
+            "missed: netcat",
+        ),
     ],
 )
 def test_verdict_for_what_was_seen(changes: dict, verdict: Verdict, words: str) -> None:

@@ -109,16 +109,23 @@ def test_a_cut_link_holds_back_every_alert_and_is_a_failure(tmp_path) -> None:
         kubectl("delete", "networkpolicy", "gt-cut-falco-off", "--namespace", "falco")
 
 
-def test_falcosidekick_without_a_running_pod_is_a_failure(tmp_path) -> None:
+def test_falcosidekick_without_a_running_pod_is_a_failure_and_makes_falco_late(tmp_path) -> None:
     install(*SIDEKICK)
     in_it = ("--namespace", "falco")
     kubectl("scale", "deployment/falco-falcosidekick", "--replicas=0", *in_it)
     selector = "app.kubernetes.io/name=falcosidekick"
     kubectl("wait", "pods", f"--selector={selector}", "--for=delete", "--timeout=60s", *in_it)
     restart_falco()
-    [result] = deliveries(tmp_path).values()
+    nodes, places = both_checks(tmp_path)
+    [result] = places.values()
     assert result["verdict"] == "failed", result["reason"]
     assert "none of its pods is ready" in result["reason"]
+    # Every refused alert costs Falco up to a second (research/02-blocked-output). So it depends on
+    # how many others are waiting whether ours still arrive in time, but never on what we say then.
+    for name in ("control-plane", "worker"):
+        node = nodes[f"node/clusterproof-lab-{name}"]
+        late = "holds back every alert" in node["reason"]
+        assert (node["verdict"], late) in (("proven", False), ("failed", True)), node["reason"]
     assert "0 desired" in run_fix(result)
 
 

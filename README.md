@@ -21,6 +21,8 @@ Because security tools fail quietly. We caused each of these in our lab ([1](res
 | Kyverno, the policy guard, was scaled to zero | no error anywhere | every policy was off, even the strictest |
 | Kyverno was upgraded by applying rendered files | the deployment succeeded | the old policies no longer blocked anything |
 
+One we had not planned: in a k3s cluster that we thought was healthy, ClusterProof found [Falco's alerts stuck on some nodes](docs/usage.md#where-it-was-tried).
+
 A broken alarm makes no noise. From the outside it looks exactly like a quiet day.
 
 ## Quick start

@@ -75,11 +75,9 @@ class FakeCluster:
     def node_count(self) -> int:
         return 3
 
-    def namespaces(self) -> list[str]:
-        return ["default", "kube-system", "shop"]
-
-    def exists(self, namespace: str) -> bool:
-        return namespace in [*self.namespaces(), "on-its-way-out"]
+    def namespaces(self) -> tuple[list[str], list[str]]:
+        # No `exists` here: whoever may list them must not need the right to look one up.
+        return ["default", "kube-system", "shop"], ["on-its-way-out"]
 
     def find_pods(self, selector: str, usually_in: str) -> list[dict]:
         return []
@@ -146,11 +144,11 @@ def test_a_namespace_named_twice_is_tested_once(fake_cluster) -> None:
 def test_without_the_right_to_list_namespaces_each_one_is_looked_up(
     fake_cluster, monkeypatch
 ) -> None:
-    def forbidden(self) -> list[str]:
+    def forbidden(self) -> None:
         raise ClusterError("this account may not list namespaces")
 
     monkeypatch.setattr(FakeCluster, "namespaces", forbidden)
-    monkeypatch.setattr(FakeCluster, "exists", lambda self, name: name == "shop")
+    monkeypatch.setattr(FakeCluster, "exists", lambda self, name: name == "shop", raising=False)
     assert runner.invoke(app, ["check"]).exit_code == 2
     assert "8 of 8 proven" in runner.invoke(app, ["check", "-n", "shop"]).output
     typo = runner.invoke(app, ["check", "-n", "shpo"])

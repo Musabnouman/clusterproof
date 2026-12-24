@@ -147,15 +147,18 @@ class Cluster:
             return None
         return len(answer["items"]) + (answer["metadata"].get("remainingItemCount") or 0)
 
-    def namespaces(self) -> list[str]:
-        """Without those that are being deleted: nothing can start there any more."""
+    def namespaces(self) -> tuple[list[str], list[str]]:
+        """The ones to test, and the ones being deleted, where nothing can start any more."""
         status, _, answer = self._request("GET", "/api/v1/namespaces")
         if status != 200:
             raise ClusterError(
                 "this account may not list namespaces; name the ones to test with --namespace"
             )
-        found = (item["metadata"] for item in answer["items"])
-        return sorted(meta["name"] for meta in found if "deletionTimestamp" not in meta)
+        staying, leaving = [], []
+        for item in answer["items"]:
+            meta = item["metadata"]
+            (leaving if "deletionTimestamp" in meta else staying).append(meta["name"])
+        return sorted(staying), leaving
 
     def exists(self, namespace: str) -> bool:
         """For accounts that may not list namespaces. Raises ClusterError if it cannot be known."""

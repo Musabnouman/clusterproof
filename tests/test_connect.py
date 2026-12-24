@@ -52,12 +52,12 @@ def test_outside_a_pod_a_missing_kubeconfig_is_an_error(in_a_pod, monkeypatch) -
         Cluster.connect()
 
 
-def test_namespaces_that_are_being_deleted_are_left_out(monkeypatch) -> None:
+def test_namespaces_that_are_being_deleted_are_told_apart(monkeypatch) -> None:
     # A run that starts right after another one sees the first one's own namespace disappear.
     leaving = {"name": "clusterproof-6d78cbd3", "deletionTimestamp": "2026-12-24T12:57:11Z"}
     answer = {"items": [{"metadata": {"name": "shop"}}, {"metadata": leaving}]}
     monkeypatch.setattr(Cluster, "_request", lambda self, method, path: (200, None, answer))
-    assert Cluster(None, "prod").namespaces() == ["shop"]
+    assert Cluster(None, "prod").namespaces() == (["shop"], ["clusterproof-6d78cbd3"])
 
 
 @pytest.mark.parametrize(("status", "there"), [(200, True), (404, False)])

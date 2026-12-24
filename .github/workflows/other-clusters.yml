@@ -1,0 +1,73 @@
+# Try ClusterProof on clusters that are not our lab. Every kind gets the same protections as the healthy
+# cluster of the benchmark, so we know what the answers must be. Start it by hand:
+#   gh workflow run other-clusters.yml
+name: other clusters
+
+on:
+  workflow_dispatch:
+
+# The job's GitHub token may read the code and nothing else.
+permissions:
+  contents: read
+
+jobs:
+  try:
+    name: ${{ matrix.cluster }}
+    runs-on: ubuntu-latest # brings kind, minikube, kubectl and Helm
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        cluster: [k3s, k3s-without-policies, minikube-crio-calico, kind-cilium]
+    env:
+      KUBECONFIG: /home/runner/.kube/other.yaml
+      REPORT: ${{ matrix.cluster }}.json
+    steps:
+      # Actions are pinned to a commit, not a tag: a tag can be moved to other code later.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # do not leave the token on disk for later steps
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install ClusterProof
+        run: |
+          python -m pip install -q --require-hashes --only-binary=:all: -r requirements-dev.txt
+          python -m pip install -q --no-deps --no-build-isolation -e .
+      - name: Create the cluster
+        run: bash lab/other-cluster.sh ${{ matrix.cluster }}
+      - name: Set up the protections
+        run: python -c "import sys; sys.path.insert(0, 'research/03-silent-failures'); import bench; bench.set_up()"
+      - name: Check it
+        run: clusterproof check --canaries --canary-image docker.io/library/alpine:3.22 -o "$REPORT"
+      - name: Compare with what we set up
+        env:
+          POLICIES: ${{ matrix.cluster == 'k3s-without-policies' && 'failed' || 'proven' }}
+        run: |
+          # "shop" refuses all five dangers, "pay" only privileged containers, other places nothing.
+          wrong="$(jq -r --arg policies "$POLICIES" '
+            def expected:
+              if .check_id | startswith("network/") then $policies
+              elif .check_id | startswith("admission/") | not then "proven"
+              elif .scope == "namespace/shop" then "proven"
+              elif .scope == "namespace/pay" and .check_id == "admission/privileged-pod" then "proven"
+              else "failed" end;
+            .results[] | select(.verdict != expected) | "\(.check_id) \(.scope): \(.verdict). \(.reason)"
+          ' "$REPORT")"
+          echo "${wrong:-Every answer is right.}"
+          test -z "$wrong"
+          test "$(jq '[.results[].check_id] | unique | length' "$REPORT")" = 12
+      - name: What went wrong
+        if: failure()
+        run: |
+          kubectl get pods,services --all-namespaces -o wide
+          kubectl get events --all-namespaces --sort-by=.lastTimestamp | tail -40
+          for pod in $(kubectl get pods --namespace falco -o name); do
+            echo "== $pod"
+            kubectl logs --namespace falco "$pod" --all-containers --tail 40 | cut -c1-300
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.cluster }}
+          path: ${{ env.REPORT }}

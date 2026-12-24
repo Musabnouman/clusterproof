@@ -25,6 +25,22 @@ kubectl config current-context
 
 To test another one, name it: `clusterproof check --context my-other-cluster`. The first line of output always says which cluster is being tested.
 
+## Where it was tried
+
+We gave each of these clusters the same protections, and compared every answer with what we had set up:
+
+| Cluster | Network plugin | Containers run by | Services |
+|---|---|---|---|
+| kind, Kubernetes 1.36 (our lab, on every change) | kindnet | containerd | kube-proxy |
+| kind with Cilium 1.20 | Cilium | containerd | Cilium, without kube-proxy |
+| k3s 1.36 | flannel, with k3s' own enforcement of network policies | containerd | kube-proxy, inside k3s |
+| k3s 1.36 with that enforcement switched off | flannel | containerd | the same |
+| minikube 1.39 | Calico | CRI-O | kube-proxy |
+
+In the fourth one, ClusterProof has to report that network policies do nothing, and it does. The [workflow](../.github/workflows/other-clusters.yml) builds all of them.
+
+**Not tried yet:** the clusters of cloud providers (EKS, GKE, AKS), OpenShift, and Windows nodes. If you try one, [tell us how it went](https://github.com/Musabnouman/clusterproof/issues).
+
 ## Options of `check`
 
 | Option | What it does |

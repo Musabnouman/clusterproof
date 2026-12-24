@@ -48,6 +48,12 @@ def test_every_option_is_documented_and_every_documented_option_exists() -> None
     assert documented == exists
 
 
+def test_the_design_page_names_every_file_of_the_program() -> None:
+    page = read("docs/how-it-works.md")
+    files = {path.name for path in (ROOT / "src" / "clusterproof").rglob("*.py")}
+    assert {name for name in files if name not in page} <= {"__init__.py", "__main__.py"}
+
+
 def test_every_check_has_a_section() -> None:
     page = read("docs/checks.md")
     ids = [detection.CHECK_ID, delivery.CHECK_ID]

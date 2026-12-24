@@ -45,6 +45,8 @@ We learned this the hard way. While building the lab, two of our own tests were 
 | `checks/camp.py` | starts the small test pods and always removes them |
 | `model.py` | the report format, and the control-test rule |
 | `render.py` | prints the report card |
+| `compare.py` | finds what got worse since an earlier report |
+| `notify.py` | sends the warning to a chat |
 
 Each check has two halves. `check()` collects answers from the cluster. `interpret()` turns those answers into a result, and needs no cluster. That is why most tests run in seconds: they replay answers that were recorded from real clusters.
 

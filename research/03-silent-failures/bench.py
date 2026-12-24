@@ -23,6 +23,8 @@ NODES = ("control-plane", "worker", "worker2")
 SMALL = "docker.io/library/alpine:3.22"
 RECEIVER = "docker.io/falcosecurity/falcosidekick:2.35.1"
 PSA = "pod-security.kubernetes.io"
+# Trivy looks at every node with a helper pod, which has to be allowed onto the reserved ones too.
+TAINTS = "dedicated=gpu:NoSchedule,node-role.kubernetes.io/control-plane=:NoSchedule"
 
 
 def run(*command: str, stdin: str | None = None, check: bool = True, **more) -> str:
@@ -81,13 +83,21 @@ spec:
     - {{expression: "{NOT_PRIVILEGED}", message: Privileged containers are not allowed.}}"""
 
 
-def falco(*settings: str, everywhere: bool = True, webhook: str = "http://receiver.alerts:8080") -> None:
+def falco(
+    *settings: str, everywhere: bool = True, webhook: str = "http://receiver.alerts:8080"
+) -> None:
     chart = ("falco", "--repo", "https://falcosecurity.github.io/charts", "--version", "9.2.2")
     more = ["--set", "falcosidekick.enabled=true"]
     more += ["--set", f"falcosidekick.config.webhook.address={webhook}"]
     if everywhere:
         more += ["--set-json", 'tolerations=[{"operator":"Exists"}]']
-    values = ("--namespace", "falco", "--create-namespace", "--values", str(LAB / "falco-values.yaml"))
+    values = (
+        "--namespace",
+        "falco",
+        "--create-namespace",
+        "--values",
+        str(LAB / "falco-values.yaml"),
+    )
     run("helm", "upgrade", "--install", "falco", *chart, *values, *more, *settings, "--wait")
     kubectl("rollout", "status", "daemonset/falco", "--namespace", "falco", "--timeout=180s")
 
@@ -101,6 +111,8 @@ def set_up() -> None:
         *("helm", "install", "kyverno", "kyverno", "--version", "3.10.0", "--wait", "--timeout=5m"),
         *("--repo", "https://kyverno.github.io/kyverno", "--namespace", "kyverno"),
         *("--create-namespace", "--values", str(LAB / "kyverno-values.yaml")),
+        *("--set", "features.policyExceptions.enabled=true"),
+        *("--set", "features.policyExceptions.namespace=kyverno"),
     )
     kubectl("apply", "-f", "-", stdin=APPS)
     until(lambda: "created" in kubectl("apply", "-f", "-", stdin=KYVERNO_POLICY), "the policy")
@@ -205,9 +217,7 @@ def falco_priority_raised() -> None:
 
 
 def falco_rule_off() -> None:
-    rule = (
-        "- rule: Terminal shell in container\n  enabled: false\n  override: {enabled: replace}\n"
-    )
+    rule = "- rule: Terminal shell in container\n  enabled: false\n  override: {enabled: replace}\n"
     falco("--set-json", f"customRules={json.dumps({'less-noise.yaml': rule})}")
 
 
@@ -338,7 +348,7 @@ def trivy() -> list[str]:
         out = Path(folder) / "out.json"
         run(
             *("trivy", "kubernetes", "--report", "all", "--scanners", "misconfig,rbac"),
-            *("--skip-images", "--tolerations", "dedicated=gpu:NoSchedule", "--quiet"),
+            *("--skip-images", "--tolerations", TAINTS, "--quiet"),
             *("--timeout", "10m", "--format", "json", "--output", str(out)),
         )
         report = json.loads(out.read_text(encoding="utf-8"))

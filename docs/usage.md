@@ -39,6 +39,8 @@ We gave each of these clusters the same protections, and compared every answer w
 
 In the fourth one, ClusterProof has to report that network policies do nothing, and it does. The [workflow](../.github/workflows/other-clusters.yml) builds all of them.
 
+It also found a fault there that we had not planned. All pods were running, but on some nodes Falco's alerts were stuck, in 8 of 8 checks. The machine lacked a kernel module (`br_netfilter`), so pods could not reach a service whose pod runs on their own node, and that included the cluster's DNS. With the module loaded and nothing else changed, 6 of 6 checks were fine.
+
 **Not tried yet:** the clusters of cloud providers (EKS, GKE, AKS), OpenShift, and Windows nodes. If you try one, [tell us how it went](https://github.com/Musabnouman/clusterproof/issues).
 
 ## Options of `check`

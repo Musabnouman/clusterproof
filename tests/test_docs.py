@@ -12,7 +12,7 @@ from clusterproof.model import Report, Verdict
 
 ROOT = Path(__file__).parents[1]
 PAGES = [
-    *(ROOT / name for name in ("README.md", "CONTRIBUTING.md", "SECURITY.md")),
+    *(ROOT / name for name in ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md")),
     # HANDOFF.md holds the author's own notes and is not part of the repository.
     *sorted(page for page in (ROOT / "docs").glob("*.md") if page.name != "HANDOFF.md"),
     *sorted((ROOT / "research").glob("*/README.md")),
@@ -38,6 +38,16 @@ def test_links_between_pages_work(page: Path) -> None:
         assert target.exists(), link
         if anchor:
             assert anchor in anchors(target), link
+
+
+def test_the_docs_name_the_newest_release() -> None:
+    newest = re.search(r"^## (\d+\.\d+\.\d+) \(\d{4}-\d\d-\d\d\)$", read("CHANGELOG.md"), re.M)[1]
+    for page in (*PAGES, *(ROOT / "deploy").glob("*.yaml")):
+        text = page.read_text(encoding="utf-8")
+        named = re.findall(r"clusterproof(?:@v|:)(\d+\.\d+\.\d+)", text)
+        assert {*named} <= {newest}, page.name
+    assert f"clusterproof@v{newest}" in read("README.md")
+    assert read("deploy/schedule.yaml").count(f"clusterproof:{newest}") == 2
 
 
 def test_every_option_is_documented_and_every_documented_option_exists() -> None:

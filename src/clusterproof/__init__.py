@@ -1,4 +1,4 @@
 """ClusterProof: prove that Kubernetes security controls actually work."""
 
 # The only place the version is written; pyproject.toml reads it from here when building.
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"

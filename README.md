@@ -32,7 +32,7 @@ Would another tool have noticed? We broke 14 protections, one at a time, on 42 f
 You need Python 3.12 or newer, [pipx](https://pipx.pypa.io/), and a cluster that `kubectl` can already reach.
 
 ```shell
-pipx install git+https://github.com/Musabnouman/clusterproof
+pipx install git+https://github.com/Musabnouman/clusterproof@v0.1.0
 clusterproof check
 ```
 

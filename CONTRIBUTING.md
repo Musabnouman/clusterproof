@@ -51,6 +51,14 @@ You do not have to: GitHub runs them for every pull request, each part on a fres
 6. **Add tests**: `interpret()` with recorded answers, and a lab test with a known outcome. Break your rule on purpose once, to see the test fail.
 7. **Describe it** in [docs/checks.md](docs/checks.md). If it asks a cluster for anything new, add that to [docs/threat-model.md](docs/threat-model.md).
 
+## Publish a release
+
+For maintainers:
+
+1. Set the version in `src/clusterproof/__init__.py`, and say what is new in [CHANGELOG.md](CHANGELOG.md). Name the new version in the documentation and in `deploy/schedule.yaml` too; a test finds the places you forgot.
+2. Merge that, and wait until the lab tests have passed on `main`.
+3. Push a tag: `git tag v0.1.0`, then `git push origin v0.1.0`. [release.yml](.github/workflows/release.yml) builds, tries, signs and publishes everything.
+
 ## Good to know
 
 - Recorded answers must not contain real names, addresses or tokens.

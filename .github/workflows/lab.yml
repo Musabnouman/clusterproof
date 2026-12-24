@@ -97,7 +97,9 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
           python -m pip install --no-deps --no-build-isolation -e .
       - name: Create the lab cluster
-        run: kind create cluster --config lab/kind-config.yaml --kubeconfig "$KUBECONFIG" --wait 3m
+        run: |
+          kind create cluster --config lab/kind-config.yaml --kubeconfig "$KUBECONFIG" --wait 3m
+          bash lab/load-image.sh docker.io/library/alpine:3.22
       - name: Install Kyverno
         if: matrix.part == 'admission'
         run: >

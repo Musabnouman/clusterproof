@@ -25,6 +25,8 @@ One we had not planned: in a k3s cluster that we thought was healthy, ClusterPro
 
 A broken alarm makes no noise. From the outside it looks exactly like a quiet day.
 
+Would another tool have noticed? We broke 14 protections, one at a time, on 42 fresh clusters, and asked six free tools. Kubernetes' own status stayed green every time, and nothing but ClusterProof noticed the breaks in Falco and its alerts. Two breaks got past ClusterProof as well. [All results](research/03-silent-failures/README.md)
+
 ## Quick start
 
 You need Python 3.12 or newer, [pipx](https://pipx.pypa.io/), and a cluster that `kubectl` can already reach.
@@ -85,7 +87,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 
 - It is young. It was tried on [five kinds of small clusters](docs/usage.md#where-it-was-tried), not yet on those of cloud providers.
 - Falco is the only intrusion detector it knows.
-- *Proven* means one specific test got the right reaction at that moment. It does not mean every attack is stopped.
+- *Proven* means one specific test got the right reaction at that moment. It does not mean every attack is stopped. An exception that only applies to certain pods, or a single Falco rule that is switched off, can [get past it](research/03-silent-failures/README.md#results).
 - It does not replace scanners such as [Trivy](https://github.com/aquasecurity/trivy) or [Kubescape](https://github.com/kubescape/kubescape). They find known weaknesses in images and settings; ClusterProof tells you whether your defences react.
 
 ## Documentation
@@ -100,6 +102,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 | [Threat model](docs/threat-model.md) | see everything it does to a cluster, and the risks |
 | [The lab](docs/lab.md) | build a practice cluster with real security tools |
 | [Lab results](research/01-lab-ground-truth/README.md) | see the experiments behind the design |
+| [Who notices?](research/03-silent-failures/README.md) | see which tools notice when a protection silently stops |
 | [Contributing](CONTRIBUTING.md) | set up the code, run the tests, add a check |
 
 ## Roadmap
@@ -109,7 +112,9 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 - [x] Do network policies really block traffic, on every node?
 - [x] Run inside the cluster on a schedule, and warn when a protection breaks
 - [x] A ready-made GitHub Action: test a policy change in a throwaway cluster before it is merged
-- [ ] A benchmark: which tools notice when a protection silently stops?
+- [x] A benchmark: [which tools notice when a protection silently stops?](research/03-silent-failures/README.md)
+
+What comes next depends on who uses it. Ideas: other intrusion detectors such as Tetragon, the clusters of cloud providers, more of Falco's rules. [Tell us](https://github.com/Musabnouman/clusterproof/issues) what you need.
 
 ## Security
 

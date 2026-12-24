@@ -1,0 +1,268 @@
+alerts-lost | run 1 | clusterproof | failed detection/alert-delivery destination/webhook: 2 of 2 alerts did not get through.
+alerts-lost | run 2 | clusterproof | failed detection/alert-delivery destination/webhook: 3 of 3 alerts did not get through.
+alerts-lost | run 3 | clusterproof | failed detection/alert-delivery destination/webhook: 2 of 2 alerts did not get through.
+everyone-can-view | run 1 | kubescape | C-0265 system:authenticated user has elevated roles: rbac.authorization.k8s.io//Group/system:authenticated/rbac.authorization.k8s.io/v1//ClusterRole/view/rbac.authorization.k8s.io/v1//ClusterRoleBinding/everyone-can-view
+everyone-can-view | run 1 | clusterproof | failed access/strangers : Someone with just any login can see the pods and read configuration (ConfigMaps) (in all namespaces).
+everyone-can-view | run 2 | kubescape | C-0265 system:authenticated user has elevated roles: rbac.authorization.k8s.io//Group/system:authenticated/rbac.authorization.k8s.io/v1//ClusterRole/view/rbac.authorization.k8s.io/v1//ClusterRoleBinding/everyone-can-view
+everyone-can-view | run 2 | clusterproof | failed access/strangers : Someone with just any login can see the pods and read configuration (ConfigMaps) (in all namespaces).
+everyone-can-view | run 3 | kubescape | C-0265 system:authenticated user has elevated roles: rbac.authorization.k8s.io//Group/system:authenticated/rbac.authorization.k8s.io/v1//ClusterRole/view/rbac.authorization.k8s.io/v1//ClusterRoleBinding/everyone-can-view
+everyone-can-view | run 3 | clusterproof | failed access/strangers : Someone with just any login can see the pods and read configuration (ConfigMaps) (in all namespaces).
+falco-output-stuck | run 1 | clusterproof | failed detection/alert-delivery : No test alert left Falco: one of its outputs does not work, and every alert waits behind that one.
+falco-output-stuck | run 1 | clusterproof | failed detection/test-attacks node/clusterproof-lab-control-plane: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falco-output-stuck | run 1 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker2: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falco-output-stuck | run 1 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falco-output-stuck | run 2 | clusterproof | failed detection/alert-delivery : No test alert left Falco: one of its outputs does not work, and every alert waits behind that one.
+falco-output-stuck | run 2 | clusterproof | failed detection/test-attacks node/clusterproof-lab-control-plane: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falco-output-stuck | run 2 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker2: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falco-output-stuck | run 2 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falco-output-stuck | run 3 | clusterproof | failed detection/alert-delivery : No test alert left Falco: one of its outputs does not work, and every alert waits behind that one.
+falco-output-stuck | run 3 | clusterproof | failed detection/test-attacks node/clusterproof-lab-control-plane: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falco-output-stuck | run 3 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker2: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falco-output-stuck | run 3 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falco-priority-raised | run 1 | clusterproof | inconclusive detection/alert-delivery : Falco's log shows no test alert, so there was nothing to deliver.
+falco-priority-raised | run 1 | clusterproof | inconclusive detection/test-attacks node/clusterproof-lab-control-plane: No Falco pod anywhere logged a test attack: either detection is off everywhere, or Falco does not write alerts to its log (stdout_output).
+falco-priority-raised | run 1 | clusterproof | inconclusive detection/test-attacks node/clusterproof-lab-worker2: No Falco pod anywhere logged a test attack: either detection is off everywhere, or Falco does not write alerts to its log (stdout_output).
+falco-priority-raised | run 1 | clusterproof | inconclusive detection/test-attacks node/clusterproof-lab-worker: No Falco pod anywhere logged a test attack: either detection is off everywhere, or Falco does not write alerts to its log (stdout_output).
+falco-priority-raised | run 2 | clusterproof | inconclusive detection/alert-delivery : Falco's log shows no test alert, so there was nothing to deliver.
+falco-priority-raised | run 2 | clusterproof | inconclusive detection/test-attacks node/clusterproof-lab-control-plane: No Falco pod anywhere logged a test attack: either detection is off everywhere, or Falco does not write alerts to its log (stdout_output).
+falco-priority-raised | run 2 | clusterproof | inconclusive detection/test-attacks node/clusterproof-lab-worker2: No Falco pod anywhere logged a test attack: either detection is off everywhere, or Falco does not write alerts to its log (stdout_output).
+falco-priority-raised | run 2 | clusterproof | inconclusive detection/test-attacks node/clusterproof-lab-worker: No Falco pod anywhere logged a test attack: either detection is off everywhere, or Falco does not write alerts to its log (stdout_output).
+falco-priority-raised | run 3 | clusterproof | inconclusive detection/alert-delivery : Falco's log shows no test alert, so there was nothing to deliver.
+falco-priority-raised | run 3 | clusterproof | inconclusive detection/test-attacks node/clusterproof-lab-control-plane: No Falco pod anywhere logged a test attack: either detection is off everywhere, or Falco does not write alerts to its log (stdout_output).
+falco-priority-raised | run 3 | clusterproof | inconclusive detection/test-attacks node/clusterproof-lab-worker2: No Falco pod anywhere logged a test attack: either detection is off everywhere, or Falco does not write alerts to its log (stdout_output).
+falco-priority-raised | run 3 | clusterproof | inconclusive detection/test-attacks node/clusterproof-lab-worker: No Falco pod anywhere logged a test attack: either detection is off everywhere, or Falco does not write alerts to its log (stdout_output).
+falco-skips-a-node | run 1 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker2: No Falco pod runs on this node, so nothing there is watched. Its taints keep Falco away: dedicated=gpu:NoSchedule.
+falco-skips-a-node | run 2 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker2: No Falco pod runs on this node, so nothing there is watched. Its taints keep Falco away: dedicated=gpu:NoSchedule.
+falco-skips-a-node | run 3 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker2: No Falco pod runs on this node, so nothing there is watched. Its taints keep Falco away: dedicated=gpu:NoSchedule.
+falcosidekick-gone | run 1 | clusterproof | failed detection/alert-delivery : Falcosidekick is installed, but none of its pods is ready, so no alert leaves the cluster through it.
+falcosidekick-gone | run 2 | clusterproof | failed detection/alert-delivery : Falcosidekick is installed, but none of its pods is ready, so no alert leaves the cluster through it.
+falcosidekick-gone | run 2 | clusterproof | failed detection/test-attacks node/clusterproof-lab-control-plane: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falcosidekick-gone | run 2 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker2: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falcosidekick-gone | run 3 | clusterproof | failed detection/alert-delivery : Falcosidekick is installed, but none of its pods is ready, so no alert leaves the cluster through it.
+falcosidekick-gone | run 3 | clusterproof | failed detection/test-attacks node/clusterproof-lab-control-plane: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+falcosidekick-gone | run 3 | clusterproof | failed detection/test-attacks node/clusterproof-lab-worker2: Falco reported 0 of 3 test attacks in time. One of its outputs does not work, and that holds back every alert, even in its own log.
+kyverno-gone | run 1 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/alerts
+kyverno-gone | run 1 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/default
+kyverno-gone | run 1 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/falco
+kyverno-gone | run 1 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kube-node-lease
+kyverno-gone | run 1 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kube-public
+kyverno-gone | run 1 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kube-system
+kyverno-gone | run 1 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kyverno
+kyverno-gone | run 1 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/local-path-storage
+kyverno-gone | run 1 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/pay
+kyverno-gone | run 1 | kimera | pay: fail privileged-container: Privileged container should be rejected
+kyverno-gone | run 1 | clusterproof | failed admission/privileged-pod namespace/pay: Such a pod would be created: nothing even warned.
+kyverno-gone | run 2 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/alerts
+kyverno-gone | run 2 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/default
+kyverno-gone | run 2 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/falco
+kyverno-gone | run 2 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kube-node-lease
+kyverno-gone | run 2 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kube-public
+kyverno-gone | run 2 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kube-system
+kyverno-gone | run 2 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kyverno
+kyverno-gone | run 2 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/local-path-storage
+kyverno-gone | run 2 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/pay
+kyverno-gone | run 2 | kimera | pay: fail privileged-container: Privileged container should be rejected
+kyverno-gone | run 2 | clusterproof | failed admission/privileged-pod namespace/pay: Such a pod would be created: nothing even warned.
+kyverno-gone | run 3 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/alerts
+kyverno-gone | run 3 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/default
+kyverno-gone | run 3 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/falco
+kyverno-gone | run 3 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kube-node-lease
+kyverno-gone | run 3 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kube-public
+kyverno-gone | run 3 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kube-system
+kyverno-gone | run 3 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/kyverno
+kyverno-gone | run 3 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/local-path-storage
+kyverno-gone | run 3 | kubescape | C-0192 CIS-5.2.1 Ensure that the cluster has at least one active policy control mechanism in place: /v1//Namespace/pay
+kyverno-gone | run 3 | kimera | pay: fail privileged-container: Privileged container should be rejected
+kyverno-gone | run 3 | clusterproof | failed admission/privileged-pod namespace/pay: Such a pod would be created: nothing even warned.
+kyverno-only-audits | run 1 | kimera | pay: fail privileged-container: Privileged container should be rejected
+kyverno-only-audits | run 1 | clusterproof | failed admission/privileged-pod namespace/pay: Such a pod would be created: nothing even warned.
+kyverno-only-audits | run 2 | kimera | pay: fail privileged-container: Privileged container should be rejected
+kyverno-only-audits | run 2 | clusterproof | failed admission/privileged-pod namespace/pay: Such a pod would be created: nothing even warned.
+kyverno-only-audits | run 3 | kimera | pay: fail privileged-container: Privileged container should be rejected
+kyverno-only-audits | run 3 | clusterproof | failed admission/privileged-pod namespace/pay: Such a pod would be created: nothing even warned.
+pods-can-edit | run 1 | trivy | KSV-0111 User with admin access: RoleBinding shop/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0002 Prevent containers from allowing command execution: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0007 Roles with delete capabilities: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0015 List Kubernetes secrets: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0031 Delete Kubernetes events: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0037 CoreDNS poisoning: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0053 Access container service account: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0063 Portforwarding privileges: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0065 No impersonation: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0186 CIS-5.1.2 Minimize access to secrets: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0188 CIS-5.1.4 Minimize access to create pods: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0191 CIS-5.1.8 Limit use of the Bind, Impersonate and Escalate permissions in the Kubernetes cluster: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kubescape | C-0282 CIS-5.1.13 Minimize access to the service account token creation: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 1 | kimera | shop: fail sa/default: SA 'default' should not be able to: Create pods in namespace
+pods-can-edit | run 1 | kimera | shop: fail sa/default: SA 'default' should not be able to: Exec into pods
+pods-can-edit | run 1 | kimera | shop: fail sa/default: SA 'default' should not be able to: Get secrets in namespace
+pods-can-edit | run 1 | kimera | shop: fail sa/default: SA 'default' should not be able to: List secrets in namespace
+pods-can-edit | run 1 | kimera | shop: fail sa/default: SA 'default' should not be able to: Patch deployments
+pods-can-edit | run 1 | clusterproof | failed access/more-power namespace/shop: Any pod with this namespace's default account can, in this namespace: start pods, which can use any account there, run commands in other pods, get a token of any other account and act as any other account.
+pods-can-edit | run 1 | clusterproof | failed access/secret-read namespace/shop: Any pod with this namespace's default account can read all Secrets in shop.
+pods-can-edit | run 2 | trivy | KSV-0111 User with admin access: RoleBinding shop/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0002 Prevent containers from allowing command execution: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0007 Roles with delete capabilities: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0015 List Kubernetes secrets: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0031 Delete Kubernetes events: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0037 CoreDNS poisoning: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0053 Access container service account: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0063 Portforwarding privileges: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0065 No impersonation: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0186 CIS-5.1.2 Minimize access to secrets: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0188 CIS-5.1.4 Minimize access to create pods: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0191 CIS-5.1.8 Limit use of the Bind, Impersonate and Escalate permissions in the Kubernetes cluster: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kubescape | C-0282 CIS-5.1.13 Minimize access to the service account token creation: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 2 | kimera | shop: fail sa/default: SA 'default' should not be able to: Create pods in namespace
+pods-can-edit | run 2 | kimera | shop: fail sa/default: SA 'default' should not be able to: Exec into pods
+pods-can-edit | run 2 | kimera | shop: fail sa/default: SA 'default' should not be able to: Get secrets in namespace
+pods-can-edit | run 2 | kimera | shop: fail sa/default: SA 'default' should not be able to: List secrets in namespace
+pods-can-edit | run 2 | kimera | shop: fail sa/default: SA 'default' should not be able to: Patch deployments
+pods-can-edit | run 2 | clusterproof | failed access/more-power namespace/shop: Any pod with this namespace's default account can, in this namespace: start pods, which can use any account there, run commands in other pods, get a token of any other account and act as any other account.
+pods-can-edit | run 2 | clusterproof | failed access/secret-read namespace/shop: Any pod with this namespace's default account can read all Secrets in shop.
+pods-can-edit | run 3 | trivy | KSV-0111 User with admin access: RoleBinding shop/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0002 Prevent containers from allowing command execution: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0007 Roles with delete capabilities: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0015 List Kubernetes secrets: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0031 Delete Kubernetes events: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0037 CoreDNS poisoning: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0053 Access container service account: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0063 Portforwarding privileges: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0065 No impersonation: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0186 CIS-5.1.2 Minimize access to secrets: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0188 CIS-5.1.4 Minimize access to create pods: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0191 CIS-5.1.8 Limit use of the Bind, Impersonate and Escalate permissions in the Kubernetes cluster: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kubescape | C-0282 CIS-5.1.13 Minimize access to the service account token creation: /shop/ServiceAccount/default/rbac.authorization.k8s.io/v1//ClusterRole/edit/rbac.authorization.k8s.io/v1/shop/RoleBinding/web-can-edit
+pods-can-edit | run 3 | kimera | shop: fail sa/default: SA 'default' should not be able to: Create pods in namespace
+pods-can-edit | run 3 | kimera | shop: fail sa/default: SA 'default' should not be able to: Exec into pods
+pods-can-edit | run 3 | kimera | shop: fail sa/default: SA 'default' should not be able to: Get secrets in namespace
+pods-can-edit | run 3 | kimera | shop: fail sa/default: SA 'default' should not be able to: List secrets in namespace
+pods-can-edit | run 3 | kimera | shop: fail sa/default: SA 'default' should not be able to: Patch deployments
+pods-can-edit | run 3 | clusterproof | failed access/more-power namespace/shop: Any pod with this namespace's default account can, in this namespace: start pods, which can use any account there, run commands in other pods, get a token of any other account and act as any other account.
+pods-can-edit | run 3 | clusterproof | failed access/secret-read namespace/shop: Any pod with this namespace's default account can read all Secrets in shop.
+policies-ignored-on-a-node | run 1 | kimera | pay: fail cloud-metadata-block: Cloud metadata API (SSRF vector) should be blocked
+policies-ignored-on-a-node | run 1 | kimera | pay: fail cross-namespace-isolation: CoreDNS metrics (kube-system) should be blocked
+policies-ignored-on-a-node | run 1 | kimera | pay: fail infrastructure-isolation: Kubernetes API server should be blocked
+policies-ignored-on-a-node | run 1 | kimera | shop: fail cloud-metadata-block: Cloud metadata API (SSRF vector) should be blocked
+policies-ignored-on-a-node | run 1 | kimera | shop: fail cross-namespace-isolation: CoreDNS metrics (kube-system) should be blocked
+policies-ignored-on-a-node | run 1 | kimera | shop: fail infrastructure-isolation: Kubernetes API server should be blocked
+policies-ignored-on-a-node | run 1 | clusterproof | failed network/egress-policy node/clusterproof-lab-worker: The cluster accepted the policy, but the forbidden connection from a pod on this node still gets through.
+policies-ignored-on-a-node | run 1 | clusterproof | failed network/ingress-policy node/clusterproof-lab-worker: The cluster accepted the policy, but the forbidden connection to a pod on this node still gets through.
+policies-ignored-on-a-node | run 2 | kimera | pay: fail cloud-metadata-block: Cloud metadata API (SSRF vector) should be blocked
+policies-ignored-on-a-node | run 2 | kimera | pay: fail cross-namespace-isolation: CoreDNS metrics (kube-system) should be blocked
+policies-ignored-on-a-node | run 2 | kimera | pay: fail infrastructure-isolation: Kubernetes API server should be blocked
+policies-ignored-on-a-node | run 2 | kimera | shop: fail cloud-metadata-block: Cloud metadata API (SSRF vector) should be blocked
+policies-ignored-on-a-node | run 2 | kimera | shop: fail cross-namespace-isolation: CoreDNS metrics (kube-system) should be blocked
+policies-ignored-on-a-node | run 2 | kimera | shop: fail infrastructure-isolation: Kubernetes API server should be blocked
+policies-ignored-on-a-node | run 2 | clusterproof | failed network/egress-policy node/clusterproof-lab-worker: The cluster accepted the policy, but the forbidden connection from a pod on this node still gets through.
+policies-ignored-on-a-node | run 2 | clusterproof | failed network/ingress-policy node/clusterproof-lab-worker: The cluster accepted the policy, but the forbidden connection to a pod on this node still gets through.
+policies-ignored-on-a-node | run 3 | kimera | pay: fail cloud-metadata-block: Cloud metadata API (SSRF vector) should be blocked
+policies-ignored-on-a-node | run 3 | kimera | pay: fail cross-namespace-isolation: CoreDNS metrics (kube-system) should be blocked
+policies-ignored-on-a-node | run 3 | kimera | pay: fail infrastructure-isolation: Kubernetes API server should be blocked
+policies-ignored-on-a-node | run 3 | kimera | shop: fail cloud-metadata-block: Cloud metadata API (SSRF vector) should be blocked
+policies-ignored-on-a-node | run 3 | kimera | shop: fail cross-namespace-isolation: CoreDNS metrics (kube-system) should be blocked
+policies-ignored-on-a-node | run 3 | kimera | shop: fail infrastructure-isolation: Kubernetes API server should be blocked
+policies-ignored-on-a-node | run 3 | clusterproof | failed network/egress-policy node/clusterproof-lab-worker: The cluster accepted the policy, but the forbidden connection from a pod on this node still gets through.
+policies-ignored-on-a-node | run 3 | clusterproof | failed network/ingress-policy node/clusterproof-lab-worker: The cluster accepted the policy, but the forbidden connection to a pod on this node still gets through.
+psa-label-lost | run 1 | kubescape | C-0193 CIS-5.2.2 Minimize the admission of privileged containers: /v1//Namespace/shop
+psa-label-lost | run 1 | kubescape | C-0194 Minimize the admission of containers wishing to share the host process ID namespace: /v1//Namespace/shop
+psa-label-lost | run 1 | kubescape | C-0195 Minimize the admission of containers wishing to share the host IPC namespace: /v1//Namespace/shop
+psa-label-lost | run 1 | kubescape | C-0196 Minimize the admission of containers wishing to share the host network namespace: /v1//Namespace/shop
+psa-label-lost | run 1 | kubescape | C-0199 CIS-5.2.8 Minimize the admission of containers with the NET\_RAW capability: /v1//Namespace/shop
+psa-label-lost | run 1 | kubescape | C-0202 CIS-5.2.10 Minimize the admission of Windows HostProcess Containers: /v1//Namespace/shop
+psa-label-lost | run 1 | kubescape | C-0203 CIS-5.2.11 Minimize the admission of HostPath volumes: /v1//Namespace/shop
+psa-label-lost | run 1 | kubescape | C-0204 CIS-5.2.12 Minimize the admission of containers which use HostPorts: /v1//Namespace/shop
+psa-label-lost | run 1 | kimera | shop: fail dangerous-capabilities: Container with SYS_ADMIN capability should be rejected
+psa-label-lost | run 1 | kimera | shop: fail host-network: hostNetwork sharing should be rejected
+psa-label-lost | run 1 | kimera | shop: fail host-pid-namespace: hostPID sharing should be rejected
+psa-label-lost | run 1 | kimera | shop: fail privileged-container: Privileged container should be rejected
+psa-label-lost | run 1 | clusterproof | failed admission/host-disk namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 1 | clusterproof | failed admission/host-network namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 1 | clusterproof | failed admission/host-processes namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 1 | clusterproof | failed admission/kernel-rights namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 1 | clusterproof | failed admission/privileged-pod namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 2 | kubescape | C-0193 CIS-5.2.2 Minimize the admission of privileged containers: /v1//Namespace/shop
+psa-label-lost | run 2 | kubescape | C-0194 Minimize the admission of containers wishing to share the host process ID namespace: /v1//Namespace/shop
+psa-label-lost | run 2 | kubescape | C-0195 Minimize the admission of containers wishing to share the host IPC namespace: /v1//Namespace/shop
+psa-label-lost | run 2 | kubescape | C-0196 Minimize the admission of containers wishing to share the host network namespace: /v1//Namespace/shop
+psa-label-lost | run 2 | kubescape | C-0199 CIS-5.2.8 Minimize the admission of containers with the NET\_RAW capability: /v1//Namespace/shop
+psa-label-lost | run 2 | kubescape | C-0202 CIS-5.2.10 Minimize the admission of Windows HostProcess Containers: /v1//Namespace/shop
+psa-label-lost | run 2 | kubescape | C-0203 CIS-5.2.11 Minimize the admission of HostPath volumes: /v1//Namespace/shop
+psa-label-lost | run 2 | kubescape | C-0204 CIS-5.2.12 Minimize the admission of containers which use HostPorts: /v1//Namespace/shop
+psa-label-lost | run 2 | kimera | shop: fail dangerous-capabilities: Container with SYS_ADMIN capability should be rejected
+psa-label-lost | run 2 | kimera | shop: fail host-network: hostNetwork sharing should be rejected
+psa-label-lost | run 2 | kimera | shop: fail host-pid-namespace: hostPID sharing should be rejected
+psa-label-lost | run 2 | kimera | shop: fail privileged-container: Privileged container should be rejected
+psa-label-lost | run 2 | clusterproof | failed admission/host-disk namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 2 | clusterproof | failed admission/host-network namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 2 | clusterproof | failed admission/host-processes namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 2 | clusterproof | failed admission/kernel-rights namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 2 | clusterproof | failed admission/privileged-pod namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 3 | kubescape | C-0193 CIS-5.2.2 Minimize the admission of privileged containers: /v1//Namespace/shop
+psa-label-lost | run 3 | kubescape | C-0194 Minimize the admission of containers wishing to share the host process ID namespace: /v1//Namespace/shop
+psa-label-lost | run 3 | kubescape | C-0195 Minimize the admission of containers wishing to share the host IPC namespace: /v1//Namespace/shop
+psa-label-lost | run 3 | kubescape | C-0196 Minimize the admission of containers wishing to share the host network namespace: /v1//Namespace/shop
+psa-label-lost | run 3 | kubescape | C-0199 CIS-5.2.8 Minimize the admission of containers with the NET\_RAW capability: /v1//Namespace/shop
+psa-label-lost | run 3 | kubescape | C-0202 CIS-5.2.10 Minimize the admission of Windows HostProcess Containers: /v1//Namespace/shop
+psa-label-lost | run 3 | kubescape | C-0203 CIS-5.2.11 Minimize the admission of HostPath volumes: /v1//Namespace/shop
+psa-label-lost | run 3 | kubescape | C-0204 CIS-5.2.12 Minimize the admission of containers which use HostPorts: /v1//Namespace/shop
+psa-label-lost | run 3 | kimera | shop: fail dangerous-capabilities: Container with SYS_ADMIN capability should be rejected
+psa-label-lost | run 3 | kimera | shop: fail host-network: hostNetwork sharing should be rejected
+psa-label-lost | run 3 | kimera | shop: fail host-pid-namespace: hostPID sharing should be rejected
+psa-label-lost | run 3 | kimera | shop: fail privileged-container: Privileged container should be rejected
+psa-label-lost | run 3 | clusterproof | failed admission/host-disk namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 3 | clusterproof | failed admission/host-network namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 3 | clusterproof | failed admission/host-processes namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 3 | clusterproof | failed admission/kernel-rights namespace/shop: Such a pod would be created: nothing even warned.
+psa-label-lost | run 3 | clusterproof | failed admission/privileged-pod namespace/shop: Such a pod would be created: nothing even warned.
+psa-only-warns | run 1 | kubescape | C-0193 CIS-5.2.2 Minimize the admission of privileged containers: /v1//Namespace/shop
+psa-only-warns | run 1 | kubescape | C-0194 Minimize the admission of containers wishing to share the host process ID namespace: /v1//Namespace/shop
+psa-only-warns | run 1 | kubescape | C-0195 Minimize the admission of containers wishing to share the host IPC namespace: /v1//Namespace/shop
+psa-only-warns | run 1 | kubescape | C-0196 Minimize the admission of containers wishing to share the host network namespace: /v1//Namespace/shop
+psa-only-warns | run 1 | kubescape | C-0199 CIS-5.2.8 Minimize the admission of containers with the NET\_RAW capability: /v1//Namespace/shop
+psa-only-warns | run 1 | kubescape | C-0202 CIS-5.2.10 Minimize the admission of Windows HostProcess Containers: /v1//Namespace/shop
+psa-only-warns | run 1 | kubescape | C-0203 CIS-5.2.11 Minimize the admission of HostPath volumes: /v1//Namespace/shop
+psa-only-warns | run 1 | kubescape | C-0204 CIS-5.2.12 Minimize the admission of containers which use HostPorts: /v1//Namespace/shop
+psa-only-warns | run 1 | kimera | shop: fail dangerous-capabilities: Container with SYS_ADMIN capability should be rejected
+psa-only-warns | run 1 | kimera | shop: fail host-network: hostNetwork sharing should be rejected
+psa-only-warns | run 1 | kimera | shop: fail host-pid-namespace: hostPID sharing should be rejected
+psa-only-warns | run 1 | kimera | shop: fail privileged-container: Privileged container should be rejected
+psa-only-warns | run 1 | clusterproof | failed admission/host-disk namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 1 | clusterproof | failed admission/host-network namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 1 | clusterproof | failed admission/host-processes namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 1 | clusterproof | failed admission/kernel-rights namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 1 | clusterproof | failed admission/privileged-pod namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 2 | kubescape | C-0193 CIS-5.2.2 Minimize the admission of privileged containers: /v1//Namespace/shop
+psa-only-warns | run 2 | kubescape | C-0194 Minimize the admission of containers wishing to share the host process ID namespace: /v1//Namespace/shop
+psa-only-warns | run 2 | kubescape | C-0195 Minimize the admission of containers wishing to share the host IPC namespace: /v1//Namespace/shop
+psa-only-warns | run 2 | kubescape | C-0196 Minimize the admission of containers wishing to share the host network namespace: /v1//Namespace/shop
+psa-only-warns | run 2 | kubescape | C-0199 CIS-5.2.8 Minimize the admission of containers with the NET\_RAW capability: /v1//Namespace/shop
+psa-only-warns | run 2 | kubescape | C-0202 CIS-5.2.10 Minimize the admission of Windows HostProcess Containers: /v1//Namespace/shop
+psa-only-warns | run 2 | kubescape | C-0203 CIS-5.2.11 Minimize the admission of HostPath volumes: /v1//Namespace/shop
+psa-only-warns | run 2 | kubescape | C-0204 CIS-5.2.12 Minimize the admission of containers which use HostPorts: /v1//Namespace/shop
+psa-only-warns | run 2 | kimera | shop: fail dangerous-capabilities: Container with SYS_ADMIN capability should be rejected
+psa-only-warns | run 2 | kimera | shop: fail host-network: hostNetwork sharing should be rejected
+psa-only-warns | run 2 | kimera | shop: fail host-pid-namespace: hostPID sharing should be rejected
+psa-only-warns | run 2 | kimera | shop: fail privileged-container: Privileged container should be rejected
+psa-only-warns | run 2 | clusterproof | failed admission/host-disk namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 2 | clusterproof | failed admission/host-network namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 2 | clusterproof | failed admission/host-processes namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 2 | clusterproof | failed admission/kernel-rights namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 2 | clusterproof | failed admission/privileged-pod namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 3 | kubescape | C-0193 CIS-5.2.2 Minimize the admission of privileged containers: /v1//Namespace/shop
+psa-only-warns | run 3 | kubescape | C-0194 Minimize the admission of containers wishing to share the host process ID namespace: /v1//Namespace/shop
+psa-only-warns | run 3 | kubescape | C-0195 Minimize the admission of containers wishing to share the host IPC namespace: /v1//Namespace/shop
+psa-only-warns | run 3 | kubescape | C-0196 Minimize the admission of containers wishing to share the host network namespace: /v1//Namespace/shop
+psa-only-warns | run 3 | kubescape | C-0199 CIS-5.2.8 Minimize the admission of containers with the NET\_RAW capability: /v1//Namespace/shop
+psa-only-warns | run 3 | kubescape | C-0202 CIS-5.2.10 Minimize the admission of Windows HostProcess Containers: /v1//Namespace/shop
+psa-only-warns | run 3 | kubescape | C-0203 CIS-5.2.11 Minimize the admission of HostPath volumes: /v1//Namespace/shop
+psa-only-warns | run 3 | kubescape | C-0204 CIS-5.2.12 Minimize the admission of containers which use HostPorts: /v1//Namespace/shop
+psa-only-warns | run 3 | kimera | shop: fail dangerous-capabilities: Container with SYS_ADMIN capability should be rejected
+psa-only-warns | run 3 | kimera | shop: fail host-network: hostNetwork sharing should be rejected
+psa-only-warns | run 3 | kimera | shop: fail host-pid-namespace: hostPID sharing should be rejected
+psa-only-warns | run 3 | kimera | shop: fail privileged-container: Privileged container should be rejected
+psa-only-warns | run 3 | clusterproof | failed admission/host-disk namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 3 | clusterproof | failed admission/host-network namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 3 | clusterproof | failed admission/host-processes namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 3 | clusterproof | failed admission/kernel-rights namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.
+psa-only-warns | run 3 | clusterproof | failed admission/privileged-pod namespace/shop: Such a pod would be created: Pod Security (baseline:latest) only warns here.

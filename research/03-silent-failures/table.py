@@ -11,6 +11,7 @@ from pathlib import Path
 from statistics import median
 
 HERE = Path(__file__).parent
+NAMES = {"kubernetes": "Kubernetes", "kube_bench": "kube-bench", "clusterproof": "ClusterProof"}
 
 
 def judge(phases: dict[str, dict], tool: str) -> dict:
@@ -63,22 +64,32 @@ def main() -> None:
         writer.writerows(rows)
     (HERE / "new-problems.txt").write_text("\n".join(texts) + "\n", encoding="utf-8", newline="\n")
 
-    print("| Break | " + " | ".join(tools) + " |")
+    names = [NAMES.get(tool, tool.capitalize()) for tool in tools]
+    print("| Break | " + " | ".join(names) + " |")
     print("|---" * (len(tools) + 1) + "|")
-    surprises = 0
+    surprises, noticed = 0, defaultdict(int)
     for scenario, guess in predicted.items():
         line = [f"`{scenario}`"]
         for tool in tools:
             seen = cells[scenario, tool]
-            text = f"{seen.count('yes')} of {len(seen)}" + (" ?" if "?" in seen else "")
-            if seen and (seen.count("yes") > len(seen) / 2) != (guess[tool] == "yes"):
+            agreed = seen and len(set(seen)) == 1 and seen[0] != "?"
+            text = seen[0] if agreed else f"{seen.count('yes')} of {len(seen)}"
+            text += " ?" if "?" in seen else ""
+            mostly = seen.count("yes") > len(seen) / 2
+            noticed[tool] += mostly
+            if seen and mostly != (guess[tool] == "yes"):
                 text, surprises = f"**{text}**", surprises + 1
             line.append(text)
         print("| " + " | ".join(line) + " |")
+    print(
+        f"| *noticed, of {len(predicted)}* | "
+        + " | ".join(str(noticed[tool]) for tool in tools)
+        + " |"
+    )
     print(f"\nBold: not what we predicted ({surprises} of {len(predicted) * len(tools)}).")
     print("\n| Tool | Problems while all is well | New ones at the second look | Seconds per run |")
     print("|---|---|---|---|")
-    for tool in tools:
+    for tool, name in zip(tools, names, strict=True):
         usable = [row for row in rows if row["tool"] == tool and row["noise"] != "?"]
         if not usable:
             continue
@@ -86,7 +97,8 @@ def main() -> None:
         differed = sum(row["noise"] > 0 for row in usable)
         seconds = median(row["seconds"] for row in usable)
         span = f"{min(healthy)} to {max(healthy)}" if min(healthy) < max(healthy) else healthy[0]
-        print(f"| {tool} | {span} | in {differed} of {len(usable)} runs | {seconds:.0f} |")
+        time = f"{seconds:.0f}" if seconds >= 1 else "less than 1"
+        print(f"| {name} | {span} | in {differed} of {len(usable)} runs | {time} |")
 
 
 if __name__ == "__main__":

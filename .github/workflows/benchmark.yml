@@ -1,0 +1,116 @@
+# The benchmark in research/03-silent-failures: break one protection in a fresh cluster and see which
+# tools notice. It takes about an hour, so it only runs when someone starts it:
+#   gh workflow run benchmark.yml
+name: benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: The numbers of the runs, as a list. Every break gets one new machine per number.
+        default: "[1, 2, 3]"
+
+# The job's GitHub token may read the code and nothing else.
+permissions:
+  contents: read
+
+jobs:
+  break:
+    name: ${{ matrix.scenario }} (${{ matrix.run }})
+    runs-on: ubuntu-latest # brings kind, kubectl and Helm
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(inputs.runs) }}
+        scenario:
+          [
+            psa-label-lost,
+            psa-only-warns,
+            kyverno-only-audits,
+            kyverno-gone,
+            kyverno-exception,
+            pods-can-edit,
+            everyone-can-view,
+            falco-skips-a-node,
+            falco-priority-raised,
+            falco-rule-off,
+            falco-output-stuck,
+            falcosidekick-gone,
+            alerts-lost,
+            policies-ignored-on-a-node,
+          ]
+    env:
+      KUBECONFIG: /home/runner/.kube/clusterproof-lab.yaml
+      KUBESCAPE_FRAMEWORKS: allcontrols,cis-v1.12.0
+      REPORT: ${{ matrix.scenario }}-${{ matrix.run }}
+    steps:
+      # Actions are pinned to a commit, not a tag: a tag can be moved to other code later.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # do not leave the token on disk for later steps
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the tools, in exact versions
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/kube-bench"
+          cd "$RUNNER_TEMP"
+          get() { # repository, tag, file, checksum
+            curl -fsSL --retry 5 --retry-all-errors -O "https://github.com/$1/releases/download/$2/$3"
+            echo "$4  $3" | sha256sum --check
+          }
+          get aquasecurity/trivy v0.77.0 trivy_0.77.0_Linux-64bit.tar.gz \
+            c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+          get kubescape/kubescape v4.0.23 kubescape_4.0.23_linux_amd64.tar.gz \
+            4b390827894f0543d83dc9bd1744907074eb034c7c40d4b803784a44b1c03563
+          get aquasecurity/kube-bench v0.17.0 kube-bench_0.17.0_linux_amd64.tar.gz \
+            6cdba6e4a191beca209270b4ff8d4f49405a865532b648f29c3b97ab110567ff
+          tar -xzf trivy_*.tar.gz -C bin trivy
+          tar -xzf kubescape_*.tar.gz -C bin kubescape
+          tar -xzf kube-bench_*.tar.gz -C kube-bench
+          python -m venv kimera
+          kimera/bin/pip install -q kimera==0.4.6
+          ln -s "$RUNNER_TEMP/kimera/bin/kimera" bin/kimera
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Install ClusterProof
+        run: |
+          python -m pip install -q --require-hashes --only-binary=:all: -r requirements-dev.txt
+          python -m pip install -q --no-deps --no-build-isolation -e .
+      - name: Create the lab cluster, with kube-bench and the test images in it
+        run: |
+          kind create cluster --config lab/kind-config.yaml --kubeconfig "$KUBECONFIG" --wait 3m
+          for image in docker.io/library/alpine:3.22 docker.io/library/busybox:1.36; do
+            for try in 1 2 3 4 5; do docker pull -q "$image" && break; sleep 15; done
+            kind load docker-image "$image" --name clusterproof-lab
+          done
+          for node in $(kind get nodes --name clusterproof-lab); do
+            docker cp -q "$RUNNER_TEMP/kube-bench" "$node:/opt/kube-bench"
+          done
+      - name: Break it
+        run: |
+          mkdir -p reports
+          python research/03-silent-failures/bench.py "${REPORT%-*}" "reports/$REPORT.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.REPORT }}
+          path: reports
+
+  table:
+    needs: break
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: reports
+      - run: python3 research/03-silent-failures/table.py reports | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results
+          path: |
+            research/03-silent-failures/results.csv
+            research/03-silent-failures/new-problems.txt

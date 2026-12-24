@@ -14,7 +14,7 @@ Each test gets a fresh cluster of three nodes with two protected apps, Kyverno, 
 2. We **break one thing**, and check that it is really broken where that can be seen from outside.
 3. Every tool runs again.
 
-**A tool noticed the break if it now reports a problem that it did not report in either of the first two runs.** A script decides that, not a person. Every new problem is published, so anyone can judge whether it points at the right thing.
+**A tool noticed the break if it now reports a problem that it did not report in either of the first two runs.** A script decides that, not a person. We then read every new problem and say whether it points at what we broke. That part is our judgement, so all of them are published.
 
 Each of the 14 breaks runs three times, each time on a new machine.
 

@@ -20,6 +20,10 @@ case "$1" in
     ./k3d cluster create other --image docker.io/rancher/k3s:v1.36.8-k3s1 --agents 2 --wait
     ;;
   k3s-without-policies) # the same, but nothing enforces network policies: they are only stored
+    # k3s cannot load this kernel module from inside a container, and the part that we switch off is
+    # the one that usually brings it along. Without it, pods cannot reach a service whose pod runs on
+    # their own node. ClusterProof noticed: Falco could not send its alerts.
+    sudo modprobe br_netfilter
     get_k3d
     ./k3d cluster create other --image docker.io/rancher/k3s:v1.36.8-k3s1 --agents 2 --wait \
       --k3s-arg "--disable-network-policy@server:*"

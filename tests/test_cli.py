@@ -78,6 +78,9 @@ class FakeCluster:
     def namespaces(self) -> list[str]:
         return ["default", "kube-system", "shop"]
 
+    def exists(self, namespace: str) -> bool:
+        return namespace in [*self.namespaces(), "on-its-way-out"]
+
     def find_pods(self, selector: str, usually_in: str) -> list[dict]:
         return []
 
@@ -129,6 +132,12 @@ def test_a_misspelled_namespace_is_an_error_and_never_proven(fake_cluster, tmp_p
     assert not out.exists()
 
 
+def test_a_namespace_that_is_being_deleted_is_not_called_missing(fake_cluster) -> None:
+    result = runner.invoke(app, ["check", "-n", "on-its-way-out"])
+    assert result.exit_code == 2
+    assert "the namespace 'on-its-way-out' is being deleted." in result.output
+
+
 def test_a_namespace_named_twice_is_tested_once(fake_cluster) -> None:
     result = runner.invoke(app, ["check", "-n", "shop", "-n", "shop"])
     assert "8 of 8 proven" in result.output
@@ -141,7 +150,7 @@ def test_without_the_right_to_list_namespaces_each_one_is_looked_up(
         raise ClusterError("this account may not list namespaces")
 
     monkeypatch.setattr(FakeCluster, "namespaces", forbidden)
-    monkeypatch.setattr(FakeCluster, "exists", lambda self, name: name == "shop", raising=False)
+    monkeypatch.setattr(FakeCluster, "exists", lambda self, name: name == "shop")
     assert runner.invoke(app, ["check"]).exit_code == 2
     assert "8 of 8 proven" in runner.invoke(app, ["check", "-n", "shop"]).output
     typo = runner.invoke(app, ["check", "-n", "shpo"])

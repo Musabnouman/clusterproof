@@ -235,6 +235,8 @@ def _choose(cluster: "Cluster", wanted: list[str] | None) -> list[str]:
         return [name for name in there if not name.startswith("kube-")]
     for name in wanted:
         if name not in there:
+            if cluster.exists(name):
+                raise ClusterError(f"the namespace '{name}' is being deleted")
             close = get_close_matches(name, there, 1)
             hint = f" (did you mean '{close[0]}'?)" if close else ""
             raise ClusterError(f"there is no namespace '{name}'{hint}")

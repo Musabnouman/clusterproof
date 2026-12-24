@@ -29,7 +29,7 @@ To test another one, name it: `clusterproof check --context my-other-cluster`. T
 
 | Option | What it does |
 |---|---|
-| `-n`, `--namespace NAME` | Test only this namespace. Repeat it for several. Without it, every namespace is tested except those starting with `kube-`. |
+| `-n`, `--namespace NAME` | Test only this namespace. Repeat it for several. Without it, every namespace is tested except those starting with `kube-` and those that are being deleted. |
 | `--context NAME` | Use this kubeconfig context instead of the current one. |
 | `--kubeconfig FILE` | Use this kubeconfig file. |
 | `--canaries` | Also test Falco, whether its alerts arrive, and network policies, by running a few small pods per node. Raises real alerts, one of them with the priority *Critical*. |

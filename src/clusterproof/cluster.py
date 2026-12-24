@@ -296,6 +296,10 @@ class Cluster:
         """The newest line of the container's log, however old it is."""
         return self._log(namespace, pod, container, ("tailLines", "1"))
 
+    def log_start(self, namespace: str, pod: str, container: str) -> str | None:
+        """The oldest lines of the container's log that the node still has."""
+        return self._log(namespace, pod, container, ("limitBytes", "10000"))
+
     def _log(self, namespace: str, pod: str, container: str, part: tuple[str, str]) -> str | None:
         path = f"/api/v1/namespaces/{namespace}/pods/{pod}/log"
         query = (("container", container), ("timestamps", "true"), part)

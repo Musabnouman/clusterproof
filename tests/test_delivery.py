@@ -16,6 +16,7 @@ NEW = (
 )
 OLD = NEW.replace("falcosecurity_", "").replace("_total", "")
 UNKNOWN = "# TYPE go_goroutines gauge\ngo_goroutines 12\n"
+START = "2026/12/24 13:24:50 [INFO]  : Enabled Outputs: [{}]\n"
 
 
 def page(received: int = 0, ok: int = 0, errors: int = 0, names: str = NEW) -> str:
@@ -43,6 +44,7 @@ class FakeCluster:
     def __init__(self, *pages: str | None, restarts: tuple[int, ...] = (0,), ready="True") -> None:
         self.pages, self.restarts, self.ready = list(pages), list(restarts), ready
         self.installed, self.asked = True, []
+        self.log = START.format("Webhook")
 
     def find_pods(self, selector: str, usually_in: str) -> list[dict]:
         assert selector == SELECTOR
@@ -61,6 +63,10 @@ class FakeCluster:
 
     def deployment_exists(self, selector: str, usually_in: str) -> bool:
         return self.installed
+
+    def log_start(self, namespace: str, pod: str, container: str) -> str | None:
+        assert (namespace, pod, container) == ("security", "sidekick-1", "falcosidekick")
+        return self.log
 
     def pod_get(self, namespace: str, pod: str, port: int, path: str) -> str | None:
         assert (namespace, pod, port) == ("security", "sidekick-1", PORT)
@@ -106,7 +112,7 @@ def test_only_what_happened_during_the_test_counts(names: str) -> None:
         (page(received=2, ok=1, errors=1), Verdict.FAILED, "1 of 2 alerts did not get through"),
         (page(received=0), Verdict.FAILED, "only 0 arrived"),
         (page(received=1, ok=1), Verdict.FAILED, "only 1 arrived"),
-        (page(received=2), Verdict.INCONCLUSIVE, "sent none on"),
+        (page(received=2), Verdict.INCONCLUSIVE, "counted nothing for this destination"),
         (None, Verdict.INCONCLUSIVE, "could not be read"),
     ],
 )
@@ -117,6 +123,53 @@ def test_verdict_for_what_was_counted(after: str | None, verdict: Verdict, words
     assert (result.fix is not None) == (verdict is Verdict.FAILED)
     if result.fix:
         assert "--namespace security" in result.fix.snippet
+
+
+def test_a_healthy_destination_costs_no_waiting() -> None:
+    judge(FakeCluster(page(), page(2, 2)))
+    assert delivery.time.now < 5
+
+
+def test_a_destination_that_does_not_answer_is_waited_for() -> None:
+    # Falcosidekick counts the failure only after 30 seconds. ClusterProof once stopped after a few
+    # and said that there was no destination.
+    silent, late = [page(received=2)] * 15, page(received=2, errors=1)
+    [result] = judge(FakeCluster(page(), *silent, late))
+    assert (result.verdict, result.scope) == (Verdict.FAILED, "destination/webhook")
+    assert "1 of 1 alerts did not get through" in result.reason
+
+
+@pytest.mark.parametrize("line", [START, START.replace("Outputs:", "Outputs :")])
+def test_a_working_destination_does_not_hide_a_silent_one(line: str) -> None:
+    cluster = FakeCluster(page(), page(2, 2))
+    cluster.log = line.format("Webhook EventHub")
+    silent, working = judge(cluster)
+    assert (working.verdict, working.scope) == (Verdict.PROVEN, "destination/webhook")
+    assert (silent.verdict, silent.scope) == (Verdict.INCONCLUSIVE, "destination/azureeventhub")
+    assert "does not answer" in silent.reason
+
+
+@pytest.mark.parametrize(
+    ("log", "words"),
+    [
+        (START.format(""), "it has no destination"),
+        ("2026/12/24 13:25:09 [INFO]  : Webhook - POST OK (200)\n", "no longer shows"),
+        (None, "no longer shows"),
+    ],
+)
+def test_nothing_sent_and_nothing_named(log: str | None, words: str) -> None:
+    cluster = FakeCluster(page(), page(received=2))
+    cluster.log = log
+    [result] = judge(cluster)
+    assert (result.verdict, result.scope) == (Verdict.INCONCLUSIVE, None)
+    assert words in result.reason
+
+
+def test_without_the_names_every_failure_still_gets_its_time() -> None:
+    cluster = FakeCluster(page(), *[page(received=2)] * 15, page(received=2, errors=2))
+    cluster.log = None
+    [result] = judge(cluster)
+    assert result.verdict is Verdict.FAILED
 
 
 def test_unknown_names_are_never_read_as_zero() -> None:

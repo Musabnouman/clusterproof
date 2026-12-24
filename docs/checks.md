@@ -144,12 +144,16 @@ Each action carries a random tag. ClusterProof reads Falco's log on that node an
 | **Failed**: no test alert left Falco | One of Falco's outputs does not work, and every alert waits behind that one. | Look at Falco's log. `http` and `libcurl` mean the link to Falcosidekick. |
 | **Failed**: … are held back in Falco | The same, but only on some nodes. The destination itself works. | Look at the log of the Falco on those nodes. |
 | **Failed**: none of its pods is ready | Falcosidekick is installed but not running. | Bring it back. |
-| **Inconclusive**: … sent none on | Falcosidekick has no destination, or only one that takes nothing up to the priority *Critical*. | Decide whether that is what you want. |
+| **Inconclusive**: … counted nothing for this destination | It does not answer, or it only takes alerts above the priority *Critical*, or Falcosidekick does not count it, as with e-mail. | Look at that destination's settings, and send it a message yourself. |
+| **Inconclusive**: … has no destination | Falcosidekick receives the alerts and passes them to nobody. | Give it a destination, unless you only want its numbers, for Prometheus for example. |
+| **Inconclusive**: … log no longer shows | Nothing was counted, and the part of the log that names the destinations is gone. | Restart Falcosidekick, and run the check again. |
 | **Skipped** | No Falcosidekick was found. ClusterProof looks for the label `app.kubernetes.io/name=falcosidekick`, which its Helm chart sets. | If your alerts travel another way, test that way by hand. |
 
-**Limits.** A destination that got nothing is not listed, because Falcosidekick only counts what it sends. Other alerts that happen during the test are counted too.
+**A trap in Falcosidekick.** It passes on one alert at a time to each destination. If a destination accepts the connection but never answers, Falcosidekick waits for it without an end: it counts nothing, logs nothing, and every later alert for that destination waits too (tried with version 2.35.1). If the connection itself gets no answer, it gives up after 30 seconds. So when something is missing, this check waits 35 seconds before it judges.
 
-**Needs** the right to get `pods/proxy` and to list deployments in Falcosidekick's namespace.
+**Limits.** Falcosidekick names its destinations only once, at the start of its log. If that part is gone, a destination for which it counted nothing is not listed. Other alerts that happen during the test are counted too.
+
+**Needs** the right to get `pods/proxy` and `pods/log`, and to list deployments, in Falcosidekick's namespace.
 
 ## Do network policies really block traffic?
 

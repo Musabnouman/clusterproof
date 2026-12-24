@@ -6,6 +6,9 @@ those counts before and after the test attacks of the detection check.
 
 The control test is a request without an alert in it. Falcosidekick rejects and counts it, and sends
 nothing anywhere. Without that count, "no alert arrived" could just mean "we cannot read this".
+
+A destination that does not answer is easy to miss: Falcosidekick counts it only after 30 seconds,
+or never if the connection itself works. So its log is asked which destinations there should be.
 """
 
 from __future__ import annotations
@@ -25,13 +28,16 @@ CHECK_ID = "detection/alert-delivery"
 TITLE = "Alerts reach their destination"
 SELECTOR = "app.kubernetes.io/name=falcosidekick"  # the label its Helm chart sets
 PORT = 2801
-PATIENCE = 15  # seconds to wait for the counts to stop changing
+PATIENCE = 35  # seconds; Falcosidekick gives up on an address that does not answer after 30
 
 # Falcosidekick 2.30 renamed falcosidekick_inputs to falcosecurity_falcosidekick_inputs_total.
 METRIC = re.compile(
     r"^(?:falcosecurity_)?falcosidekick_(inputs|outputs)(?:_total)?\{([^}]*)\} ([0-9.e+]+)$", re.M
 )
 LABEL = re.compile(r'(\w+)="([^"]*)"')
+# Written once, when it starts: "Enabled Outputs: [Slack Webhook]".
+ENABLED = re.compile(r"Enabled Outputs ?: \[([^\]]*)\]")
+COUNTED_AS = {"eventhub": "azureeventhub"}  # the only name that its counts spell differently
 
 # (direction, destination or source, status) -> how many: ("outputs", "slack", "ok") -> 12
 Counts = Counter[tuple[str, str, str]]
@@ -41,9 +47,21 @@ def parse(metrics: str) -> Counts:
     counts: Counts = Counter()
     for direction, labels, value in METRIC.findall(metrics):
         found = dict(LABEL.findall(labels))
-        place = found.get("destination") or found.get("source", "")
+        place = (found.get("destination") or found.get("source", "")).lower().strip(".")
         counts[direction, place, found.get("status", "")] += int(float(value))
     return counts
+
+
+def _total(counts: Counts, direction: str, place: str | None = None, status: str = "") -> int:
+    return sum(
+        number
+        for (way, name, state), number in counts.items()
+        if way == direction and place in (None, name) and status in ("", state)
+    )
+
+
+def _places(counts: Counts) -> set[str]:
+    return {place for way, place, _ in counts if way == "outputs"}
 
 
 def _ready_pods(cluster: Cluster) -> list[dict]:
@@ -126,18 +144,12 @@ def _some(number: int, thing: str) -> str:
     return f"{number} {thing}" if number == 1 else f"{number} {thing}s"
 
 
-def interpret(new: Counts, raised: int, stuck: int, namespace: str) -> list[CheckResult]:
+def interpret(
+    new: Counts, raised: int, stuck: int, named: set[str] | None, namespace: str
+) -> list[CheckResult]:
     """Judge what Falcosidekick counted while Falco raised at least `raised` test alerts, and was
-    stuck on `stuck` nodes."""
-
-    def total(direction: str, place: str | None = None, status: str | None = None) -> int:
-        return sum(
-            number
-            for (way, name, state), number in new.items()
-            if way == direction and place in (None, name) and status in (None, state)
-        )
-
-    received = total("inputs", status="accepted")
+    stuck on `stuck` nodes. `named` are the destinations it has, None if that is not known."""
+    received = _total(new, "inputs", status="accepted")
     if received < raised:
         return [
             _result(
@@ -147,25 +159,30 @@ def interpret(new: Counts, raised: int, stuck: int, namespace: str) -> list[Chec
                 fix=_repair_the_link(namespace),
             )
         ]
-    places = sorted({place for way, place, _ in new if way == "outputs"})
+    places = _places(new) | (named or set())
     if not places:
-        return [
-            _result(
-                Verdict.INCONCLUSIVE,
-                f"Falcosidekick received {received} alerts and sent none on: it has no "
-                "destination, or only one that takes nothing up to the priority Critical.",
-                passed=False,
-            )
-        ]
+        reason = f"Falcosidekick received {_some(received, 'alert')}, but " + (
+            "counted none as sent, and its log no longer shows which destinations it has."
+            if named is None
+            else "it has no destination to send them to."
+        )
+        return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
     results = []
-    for place in places:
-        sent, accepted = total("outputs", place), total("outputs", place, "ok")
+    for place in sorted(places):
+        sent, accepted = _total(new, "outputs", place), _total(new, "outputs", place, "ok")
+        summary = f"{received} received, {sent} sent to {place}, {accepted} accepted"
         facts = {
             "scope": f"destination/{place}",
-            "evidence": [
-                Evidence(kind="counts", summary=f"{sent} sent to {place}, {accepted} accepted")
-            ],
+            "evidence": [Evidence(kind="counts", summary=summary)],
         }
+        if not sent:
+            reason = (
+                f"Falcosidekick counted nothing for this destination within {PATIENCE} seconds. "
+                "Either it does not answer, or it only takes alerts above the priority Critical, "
+                "or Falcosidekick does not count it, as with e-mail."
+            )
+            results.append(_result(Verdict.INCONCLUSIVE, reason, passed=False, **facts))
+            continue
         if accepted == sent and not stuck:
             reason = f"It accepted all {sent} alerts sent to it during the test."
             results.append(_result(Verdict.PROVEN, reason, **facts))
@@ -230,7 +247,8 @@ def check(
     if before == {}:
         reason = "Falcosidekick was not ready yet when the test began; run the check again."
         return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
-    after = _settled(cluster, before)
+    named = _named(cluster, pods)
+    after = _settled(cluster, before, raised, named)
     if before is None or after is None:
         reason = (
             "Falcosidekick's counts could not be read. That needs the right to 'get pods/proxy' in "
@@ -241,16 +259,38 @@ def check(
     if new is None:
         reason = "A Falcosidekick pod stopped or restarted during the test and lost its counts."
         return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
-    return interpret(new, raised, stuck, namespace)
+    return interpret(new, raised, stuck, named, namespace)
 
 
-def _settled(cluster: Cluster, before: dict[str, Counts] | None) -> dict[str, Counts] | None:
-    """The counts once they changed and then stayed the same, or after PATIENCE seconds."""
+def _named(cluster: Cluster, pods: list[dict]) -> set[str] | None:
+    """The destinations Falcosidekick says it has; None if its log no longer goes back that far."""
+    named = None
+    for pod in pods:
+        meta = pod["metadata"]
+        log = cluster.log_start(meta["namespace"], meta["name"], "falcosidekick")
+        if line := ENABLED.search(log or ""):
+            names = {name.lower() for name in line[1].split()}
+            named = (named or set()) | {COUNTED_AS.get(name, name) for name in names}
+    return named
+
+
+def _settled(
+    cluster: Cluster, before: dict[str, Counts] | None, raised: int, named: set[str] | None
+) -> dict[str, Counts] | None:
+    """The counts once every destination has every alert, or after PATIENCE seconds."""
     deadline = time.monotonic() + PATIENCE
-    latest = counts(cluster)
-    while None not in (before, latest) and time.monotonic() < deadline:
+    while True:
+        latest = counts(cluster)
+        if before is None or latest is None or time.monotonic() >= deadline:
+            return latest
+        new = between(before, latest)
+        if new is None or (named is not None and _complete(new, raised, named)):
+            return latest
         time.sleep(2)
-        previous, latest = latest, counts(cluster)
-        if latest == previous != before:
-            break
-    return latest
+
+
+def _complete(new: Counts, raised: int, named: set[str]) -> bool:
+    received = _total(new, "inputs", status="accepted")
+    return received >= raised and all(
+        _total(new, "outputs", place) >= received for place in named | _places(new)
+    )

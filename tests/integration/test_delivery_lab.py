@@ -1,4 +1,4 @@
-"""Do alerts reach their destination? Falcosidekick with one that works, one that is missing, a cut
+"""Do alerts reach their destination? Falcosidekick with one that works and three that do not, a cut
 link, no running pod, and a filter that lets nothing through.
 
 The receiver is a second Falcosidekick: it answers like a real webhook, but only to valid alerts.
@@ -13,12 +13,19 @@ from .conftest import check, kubectl, run
 from .test_detection_lab import falco_repo, install  # noqa: F401  (falco_repo is a fixture)
 
 IMAGE = "docker.io/falcosecurity/falcosidekick:2.35.1"
+ALPINE = "docker.io/library/alpine:3.22"
 WORKING = "http://receiver.gt-alerts:8080"
 SIDEKICK = (
     *("--set", "falcosidekick.enabled=true"),
     *("--set", f"falcosidekick.config.webhook.address={WORKING}"),
 )
-MISSING = ("--set", "falcosidekick.config.alertmanager.hostport=http://nobody.gt-alerts:9093")
+BROKEN = (
+    *("--set", "falcosidekick.config.alertmanager.hostport=http://nobody.gt-alerts:9093"),
+    # The service has no such port, so nothing ever comes back, as with a firewall in between.
+    *("--set", "falcosidekick.config.slack.webhookurl=http://receiver.gt-alerts:9999"),
+    # This one accepts every connection and never says a word.
+    *("--set", "falcosidekick.config.mattermost.webhookurl=http://mute.gt-alerts:9999"),
+)
 CUT = {
     "apiVersion": "networking.k8s.io/v1",
     "kind": "NetworkPolicy",
@@ -39,7 +46,11 @@ def receiver():
     in_it = ("--namespace", "gt-alerts")
     kubectl("create", "deployment", "receiver", f"--image={IMAGE}", *in_it)
     kubectl("expose", "deployment", "receiver", "--port=8080", "--target-port=2801", *in_it)
-    kubectl("rollout", "status", "deployment/receiver", "--timeout=90s", *in_it)
+    silence = ("--", "nc", "-lk", "-p", "9999", "-e", "sleep", "3600")
+    kubectl("create", "deployment", "mute", f"--image={ALPINE}", *in_it, *silence)
+    kubectl("expose", "deployment", "mute", "--port=9999", *in_it)
+    for name in ("receiver", "mute"):
+        kubectl("rollout", "status", f"deployment/{name}", "--timeout=90s", *in_it)
     yield
     kubectl("delete", "namespace", "gt-alerts", "--wait=false")
 
@@ -57,8 +68,7 @@ def restart_falco() -> None:
 
 def both_checks(tmp_path) -> tuple[dict[str, dict], dict[str | None, dict]]:
     """What the detection check says about each node, and the delivery check about each place."""
-    image = "docker.io/library/alpine:3.22"
-    results = check(tmp_path, "-n", "kube-node-lease", "--canaries", "--canary-image", image)
+    results = check(tmp_path, "-n", "kube-node-lease", "--canaries", "--canary-image", ALPINE)
     found = {"detection/test-attacks": {}, "detection/alert-delivery": {}}
     for (name, scope), result in results.items():
         found.get(name, {})[scope] = result
@@ -81,13 +91,19 @@ def run_fix(result: dict) -> str:
 
 
 def test_each_destination_is_judged_on_its_own(tmp_path) -> None:
-    install(*SIDEKICK, *MISSING)
+    install(*SIDEKICK, *BROKEN)
     restart_falco()
     results = deliveries(tmp_path, reaction_below=1000)
     found = {scope: result["verdict"] for scope, result in results.items()}
-    assert found == {"destination/webhook": "proven", "destination/alertmanager": "failed"}
+    assert found == {
+        "destination/webhook": "proven",
+        "destination/alertmanager": "failed",
+        "destination/slack": "failed",
+        "destination/mattermost": "inconclusive",
+    }
+    assert "does not answer" in results["destination/mattermost"]["reason"]
     assert "nobody.gt-alerts" in run_fix(results["destination/alertmanager"])
-    assert "nobody.gt-alerts" not in json.dumps(results)  # an address can be a secret
+    assert "gt-alerts" not in json.dumps(results)  # an address can be a secret
 
 
 def test_a_cut_link_holds_back_every_alert_and_is_a_failure(tmp_path) -> None:
@@ -134,4 +150,4 @@ def test_a_destination_that_filters_everything_proves_nothing(tmp_path) -> None:
     restart_falco()
     [result] = deliveries(tmp_path).values()
     assert result["verdict"] == "inconclusive"
-    assert "sent none on" in result["reason"]
+    assert "only takes alerts above the priority Critical" in result["reason"]

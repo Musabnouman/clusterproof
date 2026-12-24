@@ -17,6 +17,7 @@ It runs with your kubeconfig, like `kubectl`. [On a schedule](schedule.md) it ru
 | read the log of those pods | when did each attack start? which connections worked? | `--canaries` |
 | read the log of Falco's pods | did the alert appear, and when? Only lines with this run's own tag are kept, and Falco's own warning if its outputs are stuck. | `--canaries` |
 | read the counts that Falcosidekick's pods publish, and send each pod one request without an alert | were the alerts delivered? The request shows that the counting works; it is rejected and forwarded to nobody. | `--canaries` |
+| read the first lines of the log of Falcosidekick's pods | which destinations should there be? Only their names are kept. | `--canaries` |
 
 It never reads a Secret, never runs commands in existing pods, and never changes anything that was there before.
 

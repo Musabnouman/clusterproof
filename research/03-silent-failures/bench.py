@@ -408,8 +408,15 @@ def clusterproof() -> list[str]:
 TOOLS = (kubernetes, kube_bench, trivy, kubescape, kimera, clusterproof)
 
 
+def everything() -> set[str]:
+    """The names of all namespaces and pods."""
+    names = run("kubectl", "get", "namespaces,pods", "--all-namespaces", "--output", "name")
+    return set(names.split())
+
+
 def ask_all() -> dict[str, dict]:
     answers = {}
+    there = everything()
     for tool in TOOLS:
         started = time.monotonic()
         try:
@@ -420,6 +427,8 @@ def ask_all() -> dict[str, dict]:
         answers[tool.__name__] = answer
         said = answer.get("broke") or f"{len(answer['found'])} problems"
         print(f"  {tool.__name__}: {said} ({answer['seconds']} s)", flush=True)
+        # Some tools start pods of their own. The next tool must not report those as problems.
+        until(lambda: everything() <= there, f"{tool.__name__} to clean up")
     return answers
 
 

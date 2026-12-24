@@ -81,7 +81,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 
 ## Limits
 
-- It is young. It is tested on small practice clusters, on a laptop and on GitHub's machines, not yet on cloud clusters.
+- It is young. It was tried on [five kinds of small clusters](docs/usage.md#where-it-was-tried), not yet on those of cloud providers.
 - Falco is the only intrusion detector it knows.
 - *Proven* means one specific test got the right reaction at that moment. It does not mean every attack is stopped.
 - It does not replace scanners such as [Trivy](https://github.com/aquasecurity/trivy) or [Kubescape](https://github.com/kubescape/kubescape). They find known weaknesses in images and settings; ClusterProof tells you whether your defences react.

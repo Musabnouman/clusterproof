@@ -16,6 +16,8 @@ Each test gets a fresh cluster of three nodes with two protected apps, Kyverno, 
 
 **A tool noticed the break if it now reports a problem that it did not report in either of the first two runs.** A script decides that, not a person. We then read every new problem and say whether it points at what we broke. That part is our judgement, so all of them are published.
 
+ClusterProof has one more answer: *inconclusive*, when it can no longer vouch for a protection. If that answer is new, it counts as noticed.
+
 Each of the 14 breaks runs three times, each time on a new machine.
 
 ## The breaks
@@ -74,6 +76,15 @@ Made before the first run, from the tools' documentation, and for Kimera from it
 | `policies-ignored-on-a-node` | no | no | no | no | yes | yes |
 
 We expect ClusterProof to miss two: an exception that only applies to pods with a certain label, and a Falco rule that none of its three test attacks touches. It tests a protection with a few examples, so it cannot see a hole that those examples do not pass through.
+
+## What the trial run changed
+
+One trial run came before the real one, and it found mistakes. The predictions stayed as they were.
+
+- **Trivy could not finish.** We had not allowed its helper pod onto the control-plane node.
+- **One break did not break anything.** Kyverno ignores exceptions unless that feature is switched on.
+- **Tools saw each other.** Trivy reported ClusterProof's temporary pods as problems. Now each tool must have cleaned up before the next one looks.
+- **ClusterProof gave a wrong reason.** For `alerts-lost` it answered *inconclusive*, because there was "no destination". In truth, the destination did not answer, and ClusterProof had not waited long enough to see that. We fixed it, and found that it could have missed such a destination completely next to a working one. So this test has already improved ClusterProof, one more reason not to read its column as an independent result.
 
 ## Who wrote this
 

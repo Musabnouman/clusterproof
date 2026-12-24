@@ -4,8 +4,8 @@
 #
 #   kubectl apply -f deploy/schedule.yaml
 #
-# Apply deploy/limited-account.yaml and limited-account-falco.yaml first. The whole setup, step by
-# step: docs/schedule.md
+# Apply deploy/limited-account.yaml first, and limited-account-falco.yaml if you use Falco. The whole
+# setup, step by step: docs/schedule.md
 apiVersion: batch/v1
 kind: CronJob
 metadata:

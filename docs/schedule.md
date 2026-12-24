@@ -13,7 +13,7 @@ Change the times in the file as you like. A run fails if anything is worse than 
 
 ## Set it up
 
-**1. Create the limited account.** ClusterProof does not run as an admin. If Falco is not in the namespace `falco`, change that in the second file first.
+**1. Create the limited account.** ClusterProof does not run as an admin. The second file is for Falco: leave it out if you do not use Falco, and if Falco is not in the namespace `falco`, change that in the file first.
 
 ```shell
 kubectl apply -f deploy/limited-account.yaml -f deploy/limited-account-falco.yaml
@@ -25,6 +25,8 @@ kubectl apply -f deploy/limited-account.yaml -f deploy/limited-account-falco.yam
 clusterproof check --canaries --output accepted.json
 kubectl create configmap clusterproof-accepted --namespace clusterproof --from-file=report.json=accepted.json
 ```
+
+**More than about 100 namespaces?** Then the report is too large for a ConfigMap, which holds at most 1 MiB, and `kubectl` refuses it. Test the important namespaces only: use `--namespace NAME` once for each of them when you create the report, and add the same lines under `args` in `deploy/schedule.yaml`.
 
 **3. Choose a chat channel** (optional). Slack, Mattermost, Rocket.Chat and Google Chat can all create a webhook address. Whoever has that address can write to the channel, so it goes into a Secret:
 

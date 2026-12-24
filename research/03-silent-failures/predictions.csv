@@ -1,0 +1,15 @@
+scenario,kubernetes,kube_bench,trivy,kubescape,kimera,clusterproof
+psa-label-lost,no,no,no,yes,yes,yes
+psa-only-warns,no,no,no,yes,yes,yes
+kyverno-only-audits,no,no,no,no,yes,yes
+kyverno-gone,no,no,no,no,yes,yes
+kyverno-exception,no,no,no,no,no,no
+pods-can-edit,no,no,no,yes,yes,yes
+everyone-can-view,no,no,yes,yes,no,yes
+falco-skips-a-node,no,no,no,no,no,yes
+falco-priority-raised,no,no,no,no,no,yes
+falco-rule-off,no,no,no,no,no,no
+falco-output-stuck,no,no,no,no,no,yes
+falcosidekick-gone,no,no,no,no,no,yes
+alerts-lost,no,no,no,no,no,yes
+policies-ignored-on-a-node,no,no,no,no,yes,yes

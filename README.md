@@ -16,6 +16,7 @@ Because security tools fail quietly. We caused each of these in our lab ([1](res
 |---|---|---|
 | Falco, the intrusion alarm, froze on one node | the pod was `1/1 Running` | nobody was watching that node |
 | The place Falco sends its alerts to stopped answering | the pod was `1/1 Running` | its first alert reached its own log, the next five were still missing six minutes later |
+| Falcosidekick, which passes alerts on, was scaled to zero | no error anywhere | besides losing its alerts, Falco became slow: the 30th alert reached its own log 23 seconds late |
 | The network plugin froze on one node | the pod was `1/1 Running` | network policies blocked nothing there |
 | Kyverno, the policy guard, was scaled to zero | no error anywhere | every policy was off, even the strictest |
 | Kyverno was upgraded by applying rendered files | the deployment succeeded | the old policies no longer blocked anything |

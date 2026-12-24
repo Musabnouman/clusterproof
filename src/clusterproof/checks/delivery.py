@@ -26,7 +26,11 @@ if TYPE_CHECKING:
 
 CHECK_ID = "detection/alert-delivery"
 TITLE = "Alerts reach their destination"
-SELECTOR = "app.kubernetes.io/name=falcosidekick"  # the label its Helm chart sets
+# Its Helm chart gives the same name to its web interface and that one's database.
+SELECTOR = (
+    "app.kubernetes.io/name=falcosidekick,"
+    "app.kubernetes.io/component!=ui,app.kubernetes.io/component!=ui-redis"
+)
 PORT = 2801
 PATIENCE = 35  # seconds; Falcosidekick gives up on an address that does not answer after 30
 
@@ -199,7 +203,7 @@ def interpret(
         # address of a chat webhook is as secret as a password.
         fix = Fix(
             summary="Falcosidekick's log names the error; correct that destination's settings",
-            snippet=f"kubectl logs --namespace {namespace} --selector {SELECTOR} --tail=50",
+            snippet=f'kubectl logs --namespace {namespace} --selector "{SELECTOR}" --tail=50',
         )
         reason = f"{sent - accepted} of {sent} alerts did not get through."
         results.append(_result(Verdict.FAILED, reason, fix=fix, **facts))
@@ -233,7 +237,7 @@ def check(
         )
         fix = Fix(
             summary="Bring Falcosidekick back; its deployment shows what is wrong",
-            snippet=f"kubectl describe deployments --namespace falco --selector {SELECTOR}",
+            snippet=f'kubectl describe deployments --namespace falco --selector "{SELECTOR}"',
         )
         return [_result(Verdict.FAILED, reason, control=something, fix=fix)]
     namespace = pods[0]["metadata"]["namespace"]

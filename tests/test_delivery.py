@@ -178,6 +178,23 @@ def test_unknown_names_are_never_read_as_zero() -> None:
     assert "could not be read" in result.reason
 
 
+@pytest.mark.parametrize(
+    ("component", "is_it"), [("core", True), (None, True), ("ui", False), ("ui-redis", False)]
+)
+def test_its_web_interface_is_not_mistaken_for_it(component: str | None, is_it: bool) -> None:
+    # The labels that chart 9.2.2 of Falco sets; other ways to install it set only the name.
+    labels = {"app.kubernetes.io/name": "falcosidekick", "app.kubernetes.io/component": component}
+
+    def holds(part: str) -> bool:
+        key, unequal, value = part.partition("!=")
+        if unequal:
+            return labels.get(key) != value
+        key, _, value = part.partition("=")
+        return labels.get(key) == value
+
+    assert all(map(holds, SELECTOR.split(","))) is is_it
+
+
 def test_a_restart_during_the_test_proves_nothing() -> None:
     # Pods are listed twice at the start, once to see whether any is ready, then for each reading.
     cluster = FakeCluster(page(received=9, ok=9), page(), restarts=(0, 0, 0, 1))

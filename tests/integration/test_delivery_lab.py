@@ -1,4 +1,4 @@
-"""Do alerts reach their destination? Falcosidekick with one that works and three that do not, a cut
+"""Do alerts reach their destination? Falcosidekick with two that work and three that do not, a cut
 link, no running pod, and a filter that lets nothing through.
 
 The receiver is a second Falcosidekick: it answers like a real webhook, but only to valid alerts.
@@ -6,6 +6,7 @@ The receiver is a second Falcosidekick: it answers like a real webhook, but only
 
 import json
 import re
+import shlex
 
 import pytest
 
@@ -18,6 +19,11 @@ WORKING = "http://receiver.gt-alerts:8080"
 SIDEKICK = (
     *("--set", "falcosidekick.enabled=true"),
     *("--set", f"falcosidekick.config.webhook.address={WORKING}"),
+)
+WEB_INTERFACE = (
+    *("--set", "falcosidekick.webui.enabled=true"),
+    *("--set", "falcosidekick.webui.replicaCount=1"),
+    *("--set", "falcosidekick.webui.redis.storageEnabled=false"),
 )
 BROKEN = (
     *("--set", "falcosidekick.config.alertmanager.hostport=http://nobody.gt-alerts:9093"),
@@ -85,18 +91,19 @@ def deliveries(tmp_path, reaction_below: float = 60_000) -> dict[str | None, dic
 
 def run_fix(result: dict) -> str:
     """Run the commands a failure suggests, exactly as printed."""
-    done = [run(*line.split()) for line in result["fix"]["snippet"].splitlines()]
+    done = [run(*shlex.split(line)) for line in result["fix"]["snippet"].splitlines()]
     assert all(command.returncode == 0 for command in done), [c.stderr for c in done]
     return "\n".join(command.stdout for command in done)
 
 
 def test_each_destination_is_judged_on_its_own(tmp_path) -> None:
-    install(*SIDEKICK, *BROKEN)
+    install(*SIDEKICK, *WEB_INTERFACE, *BROKEN)
     restart_falco()
     results = deliveries(tmp_path, reaction_below=1000)
     found = {scope: result["verdict"] for scope, result in results.items()}
     assert found == {
         "destination/webhook": "proven",
+        "destination/webui": "proven",
         "destination/alertmanager": "failed",
         "destination/slack": "failed",
         "destination/mattermost": "inconclusive",

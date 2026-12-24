@@ -122,8 +122,13 @@ def _repair_the_link(namespace: str) -> Fix:
     )
 
 
-def interpret(new: Counts, raised: int, namespace: str) -> list[CheckResult]:
-    """Judge what Falcosidekick counted while Falco raised at least `raised` test alerts."""
+def _some(number: int, thing: str) -> str:
+    return f"{number} {thing}" if number == 1 else f"{number} {thing}s"
+
+
+def interpret(new: Counts, raised: int, stuck: int, namespace: str) -> list[CheckResult]:
+    """Judge what Falcosidekick counted while Falco raised at least `raised` test alerts, and was
+    stuck on `stuck` nodes."""
 
     def total(direction: str, place: str | None = None, status: str | None = None) -> int:
         return sum(
@@ -137,8 +142,8 @@ def interpret(new: Counts, raised: int, namespace: str) -> list[CheckResult]:
         return [
             _result(
                 Verdict.FAILED,
-                f"Falco raised at least {raised} test alerts, but only {received} arrived at "
-                "Falcosidekick.",
+                f"Falco raised at least {_some(raised, 'test alert')}, but only {received} arrived "
+                "at Falcosidekick.",
                 fix=_repair_the_link(namespace),
             )
         ]
@@ -161,9 +166,17 @@ def interpret(new: Counts, raised: int, namespace: str) -> list[CheckResult]:
                 Evidence(kind="counts", summary=f"{sent} sent to {place}, {accepted} accepted")
             ],
         }
-        if accepted == sent:
+        if accepted == sent and not stuck:
             reason = f"It accepted all {sent} alerts sent to it during the test."
             results.append(_result(Verdict.PROVEN, reason, **facts))
+            continue
+        if accepted == sent:
+            reason = (
+                f"It accepted all {sent} alerts sent to it, but those from {_some(stuck, 'node')} "
+                "are held back in Falco: one of its outputs does not work there."
+            )
+            link = _repair_the_link(namespace)
+            results.append(_result(Verdict.FAILED, reason, fix=link, **facts))
             continue
         # The error itself stays out of the report: it quotes the destination's address, and the
         # address of a chat webhook is as secret as a password.
@@ -187,7 +200,8 @@ def check(
         reason = "No Falcosidekick found, so ClusterProof cannot see where Falco's alerts go."
         return [_result(Verdict.SKIPPED, reason)]
     raised = sum(proof.kind == "alert" for result in detected for proof in result.evidence)
-    if not raised and not any(detection.held_up(result) for result in detected):
+    stuck = sum(detection.held_up(result) for result in detected)
+    if not raised and not stuck:
         reason = "Falco's log shows no test alert, so there was nothing to deliver."
         return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
     something = (
@@ -227,7 +241,7 @@ def check(
     if new is None:
         reason = "A Falcosidekick pod stopped or restarted during the test and lost its counts."
         return [_result(Verdict.INCONCLUSIVE, reason, passed=False)]
-    return interpret(new, raised, namespace)
+    return interpret(new, raised, stuck, namespace)
 
 
 def _settled(cluster: Cluster, before: dict[str, Counts] | None) -> dict[str, Counts] | None:

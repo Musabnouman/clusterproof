@@ -181,6 +181,16 @@ def test_a_stuck_falco_delivers_nothing_and_that_is_a_failure(complaint: str) ->
     assert "--namespace security" in result.fix.snippet
 
 
+def test_a_destination_is_not_proven_while_alerts_from_some_nodes_are_held_back() -> None:
+    # Seen on k3s: the Falcos on two of three nodes could not reach Falcosidekick.
+    cluster = FakeCluster(page(), page(received=2, ok=2))
+    [result] = judge(cluster, stuck(), detected(alerts=2), stuck())
+    assert (result.verdict, result.scope) == (Verdict.FAILED, "destination/webhook")
+    assert "accepted all 2" in result.reason
+    assert "those from 2 nodes are held back in Falco" in result.reason
+    assert "http_output" in result.fix.summary
+
+
 def test_a_missing_falcosidekick_explains_more_than_a_stuck_falco() -> None:
     cluster = FakeCluster(page(), ready="False")
     [result] = delivery.check(cluster, delivery.start(cluster), [stuck()])

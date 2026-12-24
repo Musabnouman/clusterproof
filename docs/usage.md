@@ -86,7 +86,7 @@ clusterproof check --context clusterproof
 clusterproof check --context clusterproof --canaries --canary-namespace clusterproof
 ```
 
-What if someone steals that pass? They cannot read Secrets, change or delete anything of yours, or run commands in your pods. They can run pods in the namespace `clusterproof` only, without root and without access to the machine. Everywhere else a policy refuses every pod that is not a dry run. With the second file, they can also read Falco's log and the web pages that pods in its namespace serve.
+What if someone steals that pass? They cannot read Secrets, change or delete anything of yours, or run commands in your pods. They can run pods in the namespace `clusterproof` only, without root and without access to the machine. Everywhere else a policy refuses every pod that is not a dry run. With the second file, they can also read the logs of the pods in Falco's namespace, and the web pages that those pods serve. One thing in there can be a secret: if Falcosidekick could not reach a chat, its log holds the full address of that chat's webhook.
 
 ## Fix, then test again
 

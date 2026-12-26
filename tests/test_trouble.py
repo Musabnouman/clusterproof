@@ -321,6 +321,47 @@ def test_impatience_does_not_leave_anything_behind(tmp_path) -> None:
     assert namespaces_of(world) == set()
 
 
+def close_the_window_of(process: subprocess.Popen) -> None:
+    """As a click on the X would do."""
+    import ctypes
+
+    user32, wm_close = ctypes.windll.user32, 0x0010
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+    def look_at(window: int, _) -> int:
+        owner = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(owner))
+        if owner.value == process.pid:
+            user32.PostMessageW(ctypes.c_void_p(window), wm_close, 0, 0)
+        return 1  # look at the next one
+
+    user32.EnumWindows(look_at, 0)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere, a closed window is a signal")
+def test_closing_the_window_on_windows_leaves_nothing_behind(tmp_path) -> None:
+    notes, world = tmp_path / "notes.txt", World()
+    unseen = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=0)
+    with serve(world) as address, notes.open("wb") as output:
+        command = [sys.executable, "-m", "clusterproof", "check", "--canaries"]
+        process = subprocess.Popen(  # noqa: S603
+            [*command, "--kubeconfig", str(kubeconfig(tmp_path, address))],
+            stdout=output,
+            stderr=output,
+            creationflags=subprocess.CREATE_NEW_CONSOLE,
+            startupinfo=unseen,
+        )
+        while len(namespaces_of(world)) < 2 and process.poll() is None:
+            time.sleep(0.05)
+        close_the_window_of(process)
+        patience = time.monotonic() + 10  # Windows ends the program after five seconds
+        while b"Stopped before the end" not in notes.read_bytes():
+            assert time.monotonic() < patience, notes.read_text()
+            time.sleep(0.05)
+        process.wait(timeout=10)
+    assert namespaces_of(world) == set()
+
+
 def test_a_reader_that_leaves_early_does_not_cost_the_report(tmp_path) -> None:
     out = tmp_path / "report.json"
     with serve(World()) as address:

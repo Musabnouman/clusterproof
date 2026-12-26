@@ -6,7 +6,8 @@ import json
 import os
 import signal
 import sys
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
@@ -298,7 +299,8 @@ def _tidy_stop(cluster: "Cluster", webhook: str | None) -> Iterator[None]:
     # A signal that is ignored, as after `nohup`, stays ignored.
     before = {n: signal.signal(n, stop) for n in numbers if signal.getsignal(n) != signal.SIG_IGN}
     try:
-        yield
+        with _closed_window(stop):
+            yield
     except Stopped:
         pass
     finally:
@@ -312,6 +314,36 @@ def _tidy_stop(cluster: "Cluster", webhook: str | None) -> Iterator[None]:
         if webhook and received[0] != signal.SIGINT:  # nobody pressed Ctrl+C, so nobody knows yet
             _warn(webhook, "ClusterProof was stopped before it could finish its checks.")
         raise typer.Exit(code=128 + received[0])
+
+
+@contextmanager
+def _closed_window(stop: Callable[[int, None], None]) -> Iterator[None]:
+    """Windows has no signal for a closed window. It ends the program at once, unless a function of
+    this kind is still running: then it waits for about five seconds, which is enough to clean up.
+    """
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+
+    closed = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
+    def handler(event: int) -> int:
+        if event < 2:  # Ctrl+C and Ctrl+Break do arrive as signals
+            return 0
+        closed.append(event)
+        stop(signal.SIGBREAK, None)
+        time.sleep(60)  # the program ends long before
+        return 1
+
+    register = ctypes.windll.kernel32.SetConsoleCtrlHandler
+    register(handler, 1)
+    try:
+        yield
+    finally:
+        if not closed:  # otherwise this would wait for the handler, which waits for the end
+            register(handler, 0)
 
 
 @contextmanager

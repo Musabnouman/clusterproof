@@ -37,6 +37,7 @@ jobs:
         uses: ./
         with:
           namespaces: guarded
+          options: --label team=web --image registry.example.com/web:1
       - name: The open one fails the step
         id: open
         uses: ./

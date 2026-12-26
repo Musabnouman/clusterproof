@@ -1,5 +1,5 @@
-# Try ClusterProof on clusters that are not our lab. Every kind gets the same protections as the healthy
-# cluster of the benchmark, so we know what the answers must be. Start it by hand:
+# Try ClusterProof on clusters that are not our lab: other kinds of Kubernetes, and other versions of
+# it. Takes about half an hour. Start it by hand:
 #   gh workflow run other-clusters.yml
 name: other clusters
 
@@ -10,8 +10,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: other-clusters-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  try:
+  # Every kind gets the same protections as the healthy cluster of the benchmark, so we know what the
+  # answers must be.
+  kinds:
     name: ${{ matrix.cluster }}
     runs-on: ubuntu-latest # brings kind, minikube, kubectl and Helm
     timeout-minutes: 40
@@ -35,7 +41,9 @@ jobs:
           python -m pip install -q --require-hashes --only-binary=:all: -r requirements-dev.txt
           python -m pip install -q --no-deps --no-build-isolation -e .
       - name: Create the cluster
-        run: bash lab/other-cluster.sh ${{ matrix.cluster }}
+        env:
+          CLUSTER: ${{ matrix.cluster }}
+        run: bash lab/other-cluster.sh "$CLUSTER"
       - name: Set up the protections
         run: python -c "import sys; sys.path.insert(0, 'research/03-silent-failures'); import bench; bench.set_up()"
       - name: Check it
@@ -71,3 +79,43 @@ jobs:
         with:
           name: ${{ matrix.cluster }}
           path: ${{ env.REPORT }}
+
+  versions:
+    name: Kubernetes ${{ matrix.kubernetes }}
+    runs-on: ubuntu-latest # brings kind and kubectl
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: # one kind image of every version that https://hub.docker.com/r/kindest/node/tags has
+        kubernetes: [v1.31.6, v1.32.8, v1.33.12, v1.34.11, v1.35.8, v1.36.4, v1.37.0]
+    env:
+      KUBECONFIG: /home/runner/.kube/clusterproof-lab.yaml
+      CLUSTERPROOF_LAB: "1" # without this the lab tests are skipped
+      NODE: kindest/node:${{ matrix.kubernetes }}
+    steps:
+      # Actions are pinned to a commit, not a tag: a tag can be moved to other code later.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # do not leave the token on disk for later steps
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install ClusterProof
+        run: |
+          python -m pip install -q --require-hashes --only-binary=:all: -r requirements-dev.txt
+          python -m pip install -q --no-deps --no-build-isolation -e .
+      - name: Create the lab cluster with this version
+        run: |
+          kind create cluster --config lab/kind-config.yaml --image "$NODE" --wait 3m
+          bash lab/load-image.sh docker.io/library/alpine:3.22
+      - name: Run the lab tests that need nothing else in the cluster
+        run: pytest tests/integration/test_access_lab.py tests/integration/test_network_lab.py -v
+      - name: Is every right on ClusterProof's list really enough?
+        run: |
+          rm -f research/04-single-rights/results.csv # only this version
+          python research/04-single-rights/measure.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rights-${{ matrix.kubernetes }}
+          path: research/04-single-rights/results.csv

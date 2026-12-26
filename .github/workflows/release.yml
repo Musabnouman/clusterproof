@@ -3,7 +3,8 @@
 #   git tag v0.1.0
 #   git push origin v0.1.0
 # Nothing becomes public before everything was built and tried. Both are signed, so that anyone can
-# check that they were built here, from this code (docs/usage.md says how).
+# check that they were built here, from this code (docs/usage.md says how). The last step is a click
+# on the drafted release: see CONTRIBUTING.md.
 name: release
 
 on:
@@ -17,8 +18,12 @@ permissions:
 env:
   IMAGE: ghcr.io/musabnouman/clusterproof
 
+concurrency:
+  group: release # one at a time, and never stopped halfway
+
 jobs:
   build:
+    name: Build and try
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -70,6 +75,7 @@ jobs:
           path: dist
 
   image:
+    name: Publish the image
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -111,6 +117,7 @@ jobs:
           create-storage-record: false
 
   release:
+    name: Prepare the release page
     needs: [build, image]
     runs-on: ubuntu-latest
     permissions:
@@ -128,7 +135,8 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
-      - name: Publish the release, with this version's part of CHANGELOG.md as its text
+      # Only a draft: GitHub offers its Marketplace nowhere but on that page, and only to a person.
+      - name: Draft the release, with this version's part of CHANGELOG.md as its text
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
@@ -136,4 +144,5 @@ jobs:
           here="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME" # for links to our own files
           awk -v start="## $VERSION" '/^## /{on = index($0, start) == 1; next} on' CHANGELOG.md |
             sed -E "s#\]\(([^):]+)\)#]($here/\1)#g" > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "ClusterProof $VERSION" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+            --title "ClusterProof $VERSION" --notes-file notes.md

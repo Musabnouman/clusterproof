@@ -13,8 +13,9 @@ COPY src/clusterproof /clusterproof/clusterproof
 RUN python -m compileall -q /clusterproof
 
 FROM docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
-# A running copy never installs anything, so the installer can go.
-RUN python -m pip uninstall --yes --quiet --root-user-action=ignore pip
+# A running copy never installs anything, so the installer can go. The base image is often a few weeks
+# behind with the fixes for its own system packages, so they are fetched here.
+RUN python -m pip uninstall --yes --quiet --root-user-action=ignore pip && apk upgrade --no-cache
 COPY --from=build /clusterproof /clusterproof
 ENV PYTHONPATH=/clusterproof PYTHONDONTWRITEBYTECODE=1 COLUMNS=110
 USER 65532:65532

@@ -1,5 +1,5 @@
 # Try ClusterProof on clusters that are not our lab: other kinds of Kubernetes, and other versions of
-# it. Takes about half an hour. Start it by hand:
+# it. Takes about ten minutes. Start it by hand:
 #   gh workflow run other-clusters.yml
 name: other clusters
 

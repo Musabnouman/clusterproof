@@ -56,6 +56,15 @@ def test_the_docs_name_the_newest_release() -> None:
     assert as_numbers[0] > as_numbers[1] if unreleased else numbers == newest
 
 
+def test_what_people_run_is_what_the_tests_ran_with() -> None:
+    def versions(name: str) -> dict[str, str]:
+        return dict(re.findall(r"^([a-z0-9._-]+)==(\S+)", read(name), re.M))
+
+    run, tested = versions("requirements.txt"), versions("requirements-dev.txt")
+    assert {"kubernetes", "pydantic", "rich", "typer", "urllib3"} <= run.keys()
+    assert run.items() <= tested.items()
+
+
 def test_every_option_is_documented_and_every_documented_option_exists() -> None:
     check = get_command(app).commands["check"]
     exists = {name for option in check.params for name in option.opts if name.startswith("--")}

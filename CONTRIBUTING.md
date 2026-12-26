@@ -28,7 +28,7 @@ Linux and macOS:
 .venv/bin/python -m pytest
 ```
 
-These tests need no cluster and take a few seconds. The same commands run on GitHub for every pull request.
+These tests need no cluster and take about a minute. The same commands run on GitHub for every pull request.
 
 ## Test against a real cluster
 
@@ -65,10 +65,11 @@ For maintainers:
 ## Good to know
 
 - Recorded answers must not contain real names, addresses or tokens.
-- To change a dependency, edit `pyproject.toml`, then regenerate the locked list:
+- To change a dependency, edit `pyproject.toml`, then make both locked lists again, in this order. The first has everything the tests need. The second, for the GitHub Action and the container image, takes its versions from the first. A test compares them.
 
   ```shell
   uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 --extra dev -o requirements-dev.txt
+  uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 --constraint requirements-dev.txt -o requirements.txt
   ```
 
 - If you change how reports are printed, redraw the picture in the README: `python docs/examples/make_card.py`.

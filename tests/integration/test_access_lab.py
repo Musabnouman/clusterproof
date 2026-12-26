@@ -25,6 +25,10 @@ def accounts():
     kubectl("create", "namespace", "gt-shop")
     kubectl("create", "namespace", "gt-pay")
     kubectl("create", "clusterrole", "gt-reader", "--verb=get,list", "--resource=secrets")
+    # A grant of a role that is gone gives nothing. Kubernetes mentions it in its answers, and that
+    # must not count as an error: old clusters are full of them.
+    gone = ("gt-gone", "--namespace", "gt-pay", "--clusterrole=gt-deleted")
+    kubectl("create", "rolebinding", *gone, "--serviceaccount=gt-pay:default")
     yield
     for name in ("gt-old-ci", "gt-legacy"):
         run("kubectl", "delete", "clusterrolebinding", name, "--ignore-not-found")

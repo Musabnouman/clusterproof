@@ -122,7 +122,7 @@ It asks about five rights, because each of them alone shows what is in a Secret:
 
 The first two raise alerts of the priority *Warning*, the third one *Critical*. **If critical alerts page someone at night, that person will be paged.**
 
-**How many alerts?** Three for each node. Only in kind and minikube, where the machines are containers themselves, expect several dozen: Falco calls it an attack whenever such a machine starts a pod, no matter whose pod it is.
+**How many alerts?** Three for each node. Only in kind and minikube, where the machines are containers themselves, expect many more: with three machines we counted 72 in kind and 264 in minikube with Calico. Falco takes such a machine's own programs for programs in a container, and calls it an attack whenever the machine starts a pod, no matter whose pod it is.
 
 Each action carries a random tag. ClusterProof reads Falco's log on that node and looks for the tag.
 

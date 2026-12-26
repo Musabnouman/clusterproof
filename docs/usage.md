@@ -5,22 +5,22 @@
 You need Python 3.12 or newer. ClusterProof is not on PyPI yet, so it is installed from GitHub.
 
 ```shell
-pipx install git+https://github.com/Musabnouman/clusterproof@v0.1.0
+pipx install git+https://github.com/Musabnouman/clusterproof@v0.2.0
 clusterproof --version
 ```
 
 With [uv](https://docs.astral.sh/uv/) you can try it without installing anything:
 
 ```shell
-uvx --from git+https://github.com/Musabnouman/clusterproof@v0.1.0 clusterproof check
+uvx --from git+https://github.com/Musabnouman/clusterproof@v0.2.0 clusterproof check
 ```
 
-There is also a container image, `ghcr.io/musabnouman/clusterproof:0.1.0`, for running it [inside a cluster](schedule.md).
+There is also a container image, `ghcr.io/musabnouman/clusterproof:0.2.0`, for running it [inside a cluster](schedule.md).
 
 **Is it the real one?** Every release is signed while it is built. With [GitHub's command-line tool](https://cli.github.com/) you can check that an image was built by this repository, from its public code:
 
 ```shell
-gh attestation verify oci://ghcr.io/musabnouman/clusterproof:0.1.0 --repo Musabnouman/clusterproof
+gh attestation verify oci://ghcr.io/musabnouman/clusterproof:0.2.0 --repo Musabnouman/clusterproof
 ```
 
 ## Choose the cluster

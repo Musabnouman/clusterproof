@@ -20,14 +20,14 @@ jobs:
         run: kind create cluster --wait 2m
       - name: Install the namespaces and policies, as in the real cluster
         run: kubectl apply -f policies/
-      - uses: Musabnouman/clusterproof@v0.1.0
+      - uses: Musabnouman/clusterproof@v0.2.0
         with:
           namespaces: shop payments
 ```
 
 If a protection does not work, the step fails and the pull request shows it. The report card is in the log and on the summary page of the run.
 
-For the strictest setup, replace `v0.1.0` by the commit it stands for, as in the `checkout` line. A tag can be moved to other code later; a commit cannot.
+For the strictest setup, replace `v0.2.0` by the commit it stands for, as in the `checkout` line. A tag can be moved to other code later; a commit cannot.
 
 ## Settings
 

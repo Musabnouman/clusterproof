@@ -1,7 +1,7 @@
 # Publishes a release: the package, and the container image for amd64 and arm64. To start it, push a
 # tag with the version that src/clusterproof/__init__.py names:
-#   git tag v0.1.0
-#   git push origin v0.1.0
+#   git tag v1.2.3
+#   git push origin v1.2.3
 # Nothing becomes public before everything was built and tried. Both are signed, so that anyone can
 # check that they were built here, from this code (docs/usage.md says how). The last step is a click
 # on the drafted release: see CONTRIBUTING.md.

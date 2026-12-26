@@ -1,6 +1,6 @@
 # Changes
 
-## 0.2.0 (DATE)
+## 0.2.0 (2026-12-27)
 
 Before calling ClusterProof finished, we attacked it ourselves: with people who press the wrong keys, broken networks, expired logins, strange names, and seven versions of Kubernetes. This release fixes what we found.
 

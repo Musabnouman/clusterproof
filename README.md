@@ -32,7 +32,7 @@ Would another tool have noticed? We broke 14 protections, one at a time, on 42 f
 You need Python 3.12 or newer, [pipx](https://pipx.pypa.io/), and a cluster that `kubectl` can already reach.
 
 ```shell
-pipx install git+https://github.com/Musabnouman/clusterproof@v0.1.0
+pipx install git+https://github.com/Musabnouman/clusterproof@v0.2.0
 clusterproof check
 ```
 
@@ -53,7 +53,7 @@ clusterproof show docs/examples/report.json
 ```yaml
 - run: kind create cluster --wait 2m
 - run: kubectl apply -f policies/
-- uses: Musabnouman/clusterproof@v0.1.0
+- uses: Musabnouman/clusterproof@v0.2.0
 ```
 
 If a protection does not work, the step fails. The whole workflow and all settings: [docs/github-action.md](docs/github-action.md).

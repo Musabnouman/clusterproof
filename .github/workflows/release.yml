@@ -133,5 +133,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          awk -v start="## $VERSION" '/^## /{on = index($0, start) == 1; next} on' CHANGELOG.md > notes.md
+          here="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME" # for links to our own files
+          awk -v start="## $VERSION" '/^## /{on = index($0, start) == 1; next} on' CHANGELOG.md |
+            sed -E "s#\]\(([^):]+)\)#]($here/\1)#g" > notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "ClusterProof $VERSION" --notes-file notes.md

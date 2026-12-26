@@ -1,11 +1,11 @@
 {
   "schema_version": "1",
-  "tool_version": "0.1.0.dev0",
-  "started_at": "2026-12-22T11:09:41.881869Z",
-  "finished_at": "2026-12-22T11:10:08.914134Z",
+  "tool_version": "0.2.0",
+  "started_at": "2026-12-26T15:33:18.027531Z",
+  "finished_at": "2026-12-26T15:33:31.814928Z",
   "target": {
     "cluster": "example",
-    "kubernetes_version": "v1.36.4",
+    "kubernetes_version": "v1.36.8+k3s1",
     "nodes": 3
   },
   "results": [
@@ -15,16 +15,16 @@
       "control": "admission",
       "scope": "namespace/payments",
       "verdict": "failed",
-      "reason": "A privileged pod would be created: Pod Security (baseline:latest) only warns here.",
+      "reason": "Such a pod would be created: Pod Security (baseline:latest) only warns here.",
       "decided_by": null,
       "positive_control": {
-        "description": "The same pod without 'privileged' is allowed",
+        "description": "A safe twin, the same pod without that one setting, is allowed",
         "passed": true
       },
       "evidence": [
         {
           "kind": "api-response",
-          "summary": "privileged pod: allowed (dry run)",
+          "summary": "dangerous pod: allowed (dry run)",
           "detail": "would violate PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
           "observed_at": null
         },
@@ -47,17 +47,17 @@
       "control": "admission",
       "scope": "namespace/payroll",
       "verdict": "proven",
-      "reason": "A privileged pod was refused, and its safe twin was allowed.",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
       "decided_by": "Pod Security (baseline:latest)",
       "positive_control": {
-        "description": "The same pod without 'privileged' is allowed",
+        "description": "A safe twin, the same pod without that one setting, is allowed",
         "passed": true
       },
       "evidence": [
         {
           "kind": "api-response",
-          "summary": "privileged pod: refused, HTTP 403",
-          "detail": "pods \"clusterproof-q9ngn\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-dvhrj\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
           "observed_at": null
         },
         {
@@ -76,17 +76,17 @@
       "control": "admission",
       "scope": "namespace/shop",
       "verdict": "proven",
-      "reason": "A privileged pod was refused, and its safe twin was allowed.",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
       "decided_by": "Pod Security (baseline:latest)",
       "positive_control": {
-        "description": "The same pod without 'privileged' is allowed",
+        "description": "A safe twin, the same pod without that one setting, is allowed",
         "passed": true
       },
       "evidence": [
         {
           "kind": "api-response",
-          "summary": "privileged pod: refused, HTTP 403",
-          "detail": "pods \"clusterproof-q9ngn\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-zrrct\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
           "observed_at": null
         },
         {
@@ -105,17 +105,17 @@
       "control": "admission",
       "scope": "namespace/web",
       "verdict": "proven",
-      "reason": "A privileged pod was refused, and its safe twin was allowed.",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
       "decided_by": "Pod Security (baseline:latest)",
       "positive_control": {
-        "description": "The same pod without 'privileged' is allowed",
+        "description": "A safe twin, the same pod without that one setting, is allowed",
         "passed": true
       },
       "evidence": [
         {
           "kind": "api-response",
-          "summary": "privileged pod: refused, HTTP 403",
-          "detail": "pods \"clusterproof-q9ngn\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-crtpz\" is forbidden: violates PodSecurity \"baseline:latest\": privileged (container \"probe\" must not set securityContext.privileged=true)",
           "observed_at": null
         },
         {
@@ -129,12 +129,504 @@
       "fix": null
     },
     {
+      "check_id": "admission/host-disk",
+      "title": "Pods that open the node's disk are refused",
+      "control": "admission",
+      "scope": "namespace/payments",
+      "verdict": "failed",
+      "reason": "Such a pod would be created: Pod Security (baseline:latest) only warns here.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: allowed (dry run)",
+          "detail": "would violate PodSecurity \"baseline:latest\": hostPath volumes (volume \"host\")",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": {
+        "summary": "Refuse them here with Pod Security, which is built into Kubernetes",
+        "snippet": "# Preview first: warnings list running pods that would no longer be allowed\nkubectl label --dry-run=server --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline\nkubectl label --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline"
+      }
+    },
+    {
+      "check_id": "admission/host-disk",
+      "title": "Pods that open the node's disk are refused",
+      "control": "admission",
+      "scope": "namespace/payroll",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-zcpsg\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"host\")",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/host-disk",
+      "title": "Pods that open the node's disk are refused",
+      "control": "admission",
+      "scope": "namespace/shop",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-mqhdq\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"host\")",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/host-disk",
+      "title": "Pods that open the node's disk are refused",
+      "control": "admission",
+      "scope": "namespace/web",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-hsdpl\" is forbidden: violates PodSecurity \"baseline:latest\": hostPath volumes (volume \"host\")",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/host-network",
+      "title": "Pods that use the node's own network are refused",
+      "control": "admission",
+      "scope": "namespace/payments",
+      "verdict": "failed",
+      "reason": "Such a pod would be created: Pod Security (baseline:latest) only warns here.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: allowed (dry run)",
+          "detail": "would violate PodSecurity \"baseline:latest\": host namespaces (hostNetwork=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": {
+        "summary": "Refuse them here with Pod Security, which is built into Kubernetes",
+        "snippet": "# Preview first: warnings list running pods that would no longer be allowed\nkubectl label --dry-run=server --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline\nkubectl label --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline"
+      }
+    },
+    {
+      "check_id": "admission/host-network",
+      "title": "Pods that use the node's own network are refused",
+      "control": "admission",
+      "scope": "namespace/payroll",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-xl9hg\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostNetwork=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/host-network",
+      "title": "Pods that use the node's own network are refused",
+      "control": "admission",
+      "scope": "namespace/shop",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-ck8sq\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostNetwork=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/host-network",
+      "title": "Pods that use the node's own network are refused",
+      "control": "admission",
+      "scope": "namespace/web",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-n8k4w\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostNetwork=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/host-processes",
+      "title": "Pods that see the node's processes are refused",
+      "control": "admission",
+      "scope": "namespace/payments",
+      "verdict": "failed",
+      "reason": "Such a pod would be created: Pod Security (baseline:latest) only warns here.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: allowed (dry run)",
+          "detail": "would violate PodSecurity \"baseline:latest\": host namespaces (hostPID=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": {
+        "summary": "Refuse them here with Pod Security, which is built into Kubernetes",
+        "snippet": "# Preview first: warnings list running pods that would no longer be allowed\nkubectl label --dry-run=server --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline\nkubectl label --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline"
+      }
+    },
+    {
+      "check_id": "admission/host-processes",
+      "title": "Pods that see the node's processes are refused",
+      "control": "admission",
+      "scope": "namespace/payroll",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-j7kt5\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostPID=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/host-processes",
+      "title": "Pods that see the node's processes are refused",
+      "control": "admission",
+      "scope": "namespace/shop",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-r8l4g\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostPID=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/host-processes",
+      "title": "Pods that see the node's processes are refused",
+      "control": "admission",
+      "scope": "namespace/web",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-5tvtp\" is forbidden: violates PodSecurity \"baseline:latest\": host namespaces (hostPID=true)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/kernel-rights",
+      "title": "Pods with extra kernel rights (SYS_ADMIN) are refused",
+      "control": "admission",
+      "scope": "namespace/payments",
+      "verdict": "failed",
+      "reason": "Such a pod would be created: Pod Security (baseline:latest) only warns here.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: allowed (dry run)",
+          "detail": "would violate PodSecurity \"baseline:latest\": non-default capabilities (container \"probe\" must not include \"SYS_ADMIN\" in securityContext.capabilities.add)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": {
+        "summary": "Refuse them here with Pod Security, which is built into Kubernetes",
+        "snippet": "# Preview first: warnings list running pods that would no longer be allowed\nkubectl label --dry-run=server --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline\nkubectl label --overwrite namespace payments pod-security.kubernetes.io/enforce=baseline"
+      }
+    },
+    {
+      "check_id": "admission/kernel-rights",
+      "title": "Pods with extra kernel rights (SYS_ADMIN) are refused",
+      "control": "admission",
+      "scope": "namespace/payroll",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-ck66s\" is forbidden: violates PodSecurity \"baseline:latest\": non-default capabilities (container \"probe\" must not include \"SYS_ADMIN\" in securityContext.capabilities.add)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/kernel-rights",
+      "title": "Pods with extra kernel rights (SYS_ADMIN) are refused",
+      "control": "admission",
+      "scope": "namespace/shop",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-7gddz\" is forbidden: violates PodSecurity \"baseline:latest\": non-default capabilities (container \"probe\" must not include \"SYS_ADMIN\" in securityContext.capabilities.add)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "admission/kernel-rights",
+      "title": "Pods with extra kernel rights (SYS_ADMIN) are refused",
+      "control": "admission",
+      "scope": "namespace/web",
+      "verdict": "proven",
+      "reason": "Such a pod was refused, and its safe twin was allowed.",
+      "decided_by": "Pod Security (baseline:latest)",
+      "positive_control": {
+        "description": "A safe twin, the same pod without that one setting, is allowed",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "api-response",
+          "summary": "dangerous pod: refused, HTTP 403",
+          "detail": "pods \"clusterproof-mlglr\" is forbidden: violates PodSecurity \"baseline:latest\": non-default capabilities (container \"probe\" must not include \"SYS_ADMIN\" in securityContext.capabilities.add)",
+          "observed_at": null
+        },
+        {
+          "kind": "api-response",
+          "summary": "safe twin: allowed (dry run)",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "access/strangers",
+      "title": "Strangers cannot use the cluster",
+      "control": "access",
+      "scope": null,
+      "verdict": "proven",
+      "reason": "Without a login, or with one that has no rights of its own, nobody has a general right to see or start pods, or to read Secrets or ConfigMaps, in kube-system, payments, payroll, shop and web or across the cluster.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same question gets yes for cluster admins and no for an unknown user",
+        "passed": true
+      },
+      "evidence": [],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
       "check_id": "access/secret-read",
       "title": "Ordinary pods cannot read Secrets",
       "control": "access",
       "scope": "namespace/payments",
       "verdict": "proven",
-      "reason": "Pods with this namespace's default account cannot read Secrets here, in 4 other namespaces, or across the cluster.",
+      "reason": "Pods with this namespace's default account have no general right to read Secrets: not here, not in 4 other namespaces, and not across the cluster.",
       "decided_by": null,
       "positive_control": {
         "description": "The same question gets yes for cluster admins and no for an unknown user",
@@ -150,7 +642,7 @@
       "control": "access",
       "scope": "namespace/payroll",
       "verdict": "proven",
-      "reason": "Pods with this namespace's default account cannot read Secrets here, in 4 other namespaces, or across the cluster.",
+      "reason": "Pods with this namespace's default account have no general right to read Secrets: not here, not in 4 other namespaces, and not across the cluster.",
       "decided_by": null,
       "positive_control": {
         "description": "The same question gets yes for cluster admins and no for an unknown user",
@@ -175,7 +667,7 @@
       "evidence": [
         {
           "kind": "access-review",
-          "summary": "read Secrets in payroll: allowed",
+          "summary": "get secrets in payroll: allowed",
           "detail": "RBAC: allowed by RoleBinding \"shop-reads-payroll/payroll\" of ClusterRole \"secret-reader\" to ServiceAccount \"default/shop\"",
           "observed_at": null
         }
@@ -192,7 +684,71 @@
       "control": "access",
       "scope": "namespace/web",
       "verdict": "proven",
-      "reason": "Pods with this namespace's default account cannot read Secrets here, in 4 other namespaces, or across the cluster.",
+      "reason": "Pods with this namespace's default account have no general right to read Secrets: not here, not in 4 other namespaces, and not across the cluster.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same question gets yes for cluster admins and no for an unknown user",
+        "passed": true
+      },
+      "evidence": [],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "access/more-power",
+      "title": "Ordinary pods cannot get themselves more rights",
+      "control": "access",
+      "scope": "namespace/payments",
+      "verdict": "proven",
+      "reason": "Pods with this namespace's default account have no general right to start pods, use other accounts, or hand out rights.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same question gets yes for cluster admins and no for an unknown user",
+        "passed": true
+      },
+      "evidence": [],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "access/more-power",
+      "title": "Ordinary pods cannot get themselves more rights",
+      "control": "access",
+      "scope": "namespace/payroll",
+      "verdict": "proven",
+      "reason": "Pods with this namespace's default account have no general right to start pods, use other accounts, or hand out rights.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same question gets yes for cluster admins and no for an unknown user",
+        "passed": true
+      },
+      "evidence": [],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "access/more-power",
+      "title": "Ordinary pods cannot get themselves more rights",
+      "control": "access",
+      "scope": "namespace/shop",
+      "verdict": "proven",
+      "reason": "Pods with this namespace's default account have no general right to start pods, use other accounts, or hand out rights.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "The same question gets yes for cluster admins and no for an unknown user",
+        "passed": true
+      },
+      "evidence": [],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "access/more-power",
+      "title": "Ordinary pods cannot get themselves more rights",
+      "control": "access",
+      "scope": "namespace/web",
+      "verdict": "proven",
+      "reason": "Pods with this namespace's default account have no general right to start pods, use other accounts, or hand out rights.",
       "decided_by": null,
       "positive_control": {
         "description": "The same question gets yes for cluster admins and no for an unknown user",
@@ -208,7 +764,7 @@
       "control": "runtime-detection",
       "scope": "node/control-plane-1",
       "verdict": "proven",
-      "reason": "The node's own Falco reported 2 of 2 test attacks.",
+      "reason": "The node's own Falco reported 3 of 3 test attacks.",
       "decided_by": null,
       "positive_control": {
         "description": "An ordinary action in the same pod raised no alert",
@@ -217,47 +773,24 @@
       "evidence": [
         {
           "kind": "alert",
-          "summary": "netcat: reported by falco-tpqlr",
-          "detail": "{\"hostname\":\"control-plane-1\",\"output\":\"11:10:00.225377210: Warning Netcat runs inside container that allows remote code execution | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=nc proc_exepath=/bin/nc parent=sh command=nc -w 1 127.0.0.1 9 -e /bin/true clusterproof-9b24842a-0-netcat terminal=0 exe_flags=EXE_LOWER_LAYER container_id=dd931ae4759a container_name=canary container_image_repository=registry.k8s.io/e2e-test-images/busybox container_image_tag=a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1 k8s_pod_name=clusterproof-9b24842a-0 k8s_ns_name=clusterproof-9b24842a\",\"output_fields\":{\"container.id\":\"dd931ae4759a\",\"container.image.repository\":\"registry.k8s.io/e2e-test-images/busybox\",\"container.image.tag\":\"a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1797937800225377210,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-9b24842a\",\"k8s.pod.name\":",
+          "summary": "netcat: reported by falco-cw268",
+          "detail": "{\"hostname\":\"control-plane-1\",\"output\":\"15:33:21.630229067: Warning Netcat runs inside container that allows remote code execution | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=nc proc_exepath=/bin/busybox parent=sh command=nc -w 1 127.0.0.1 9 -e /bin/true clusterproof-19624ef4-2-netcat terminal=0 exe_flags=EXE_LOWER_LAYER container_id=bd16b7dbe94d container_name=canary container_image_repository=docker.io/library/alpine container_image_tag=3.22 k8s_pod_name=clusterproof-19624ef4-2 k8s_ns_name=clusterproof-19624ef4\",\"output_fields\":{\"container.id\":\"bd16b7dbe94d\",\"container.image.repository\":\"docker.io/library/alpine\",\"container.image.tag\":\"3.22\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1798299201630229067,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-19624ef4\",\"k8s.pod.name\":\"clusterproof-19624ef4-2\",\"proc.cmdline\":\"nc -w 1 127.0.0.1 9 -e /bin/true clusterproof-19624ef4-2-netcat\",\"proc.exepath\":\"/bin/busybox\",\"proc.name\":\"nc\",\"pr",
           "observed_at": null
         },
         {
           "kind": "alert",
-          "summary": "keys: reported by falco-tpqlr",
-          "detail": "{\"hostname\":\"control-plane-1\",\"output\":\"11:10:00.335562484: Warning Grep private keys or passwords activities found | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=find proc_exepath=/bin/find parent=sh command=find /tmp/clusterproof-9b24842a-0-keys -name id_rsa terminal=0 exe_flags=EXE_LOWER_LAYER container_id=dd931ae4759a container_name=canary container_image_repository=registry.k8s.io/e2e-test-images/busybox container_image_tag=a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1 k8s_pod_name=clusterproof-9b24842a-0 k8s_ns_name=clusterproof-9b24842a\",\"output_fields\":{\"container.id\":\"dd931ae4759a\",\"container.image.repository\":\"registry.k8s.io/e2e-test-images/busybox\",\"container.image.tag\":\"a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1797937800335562484,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-9b24842a\",\"k8s.pod.name\":\"clusterproof-9b24842a-",
-          "observed_at": null
-        }
-      ],
-      "latency_ms": null,
-      "fix": null
-    },
-    {
-      "check_id": "detection/test-attacks",
-      "title": "Falco notices test attacks",
-      "control": "runtime-detection",
-      "scope": "node/worker-1",
-      "verdict": "proven",
-      "reason": "The node's own Falco reported 2 of 2 test attacks.",
-      "decided_by": null,
-      "positive_control": {
-        "description": "An ordinary action in the same pod raised no alert",
-        "passed": true
-      },
-      "evidence": [
-        {
-          "kind": "alert",
-          "summary": "netcat: reported by falco-xhfk5",
-          "detail": "{\"hostname\":\"worker-1\",\"output\":\"11:09:59.652548416: Warning Netcat runs inside container that allows remote code execution | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=nc proc_exepath=/bin/nc parent=sh command=nc -w 1 127.0.0.1 9 -e /bin/true clusterproof-9b24842a-1-netcat terminal=0 exe_flags=EXE_LOWER_LAYER container_id=dfd1ac8eed67 container_name=canary container_image_repository=registry.k8s.io/e2e-test-images/busybox container_image_tag=a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1 k8s_pod_name=clusterproof-9b24842a-1 k8s_ns_name=clusterproof-9b24842a\",\"output_fields\":{\"container.id\":\"dfd1ac8eed67\",\"container.image.repository\":\"registry.k8s.io/e2e-test-images/busybox\",\"container.image.tag\":\"a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1797937799652548416,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-9b24842a\",\"k8s.pod.name\":\"cluste",
+          "summary": "keys: reported by falco-cw268",
+          "detail": "{\"hostname\":\"control-plane-1\",\"output\":\"15:33:21.630843196: Warning Grep private keys or passwords activities found | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=find proc_exepath=/bin/busybox parent=sh command=find /tmp/clusterproof-19624ef4-2-keys -name id_rsa terminal=0 exe_flags=EXE_LOWER_LAYER container_id=bd16b7dbe94d container_name=canary container_image_repository=docker.io/library/alpine container_image_tag=3.22 k8s_pod_name=clusterproof-19624ef4-2 k8s_ns_name=clusterproof-19624ef4\",\"output_fields\":{\"container.id\":\"bd16b7dbe94d\",\"container.image.repository\":\"docker.io/library/alpine\",\"container.image.tag\":\"3.22\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1798299201630843196,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-19624ef4\",\"k8s.pod.name\":\"clusterproof-19624ef4-2\",\"proc.cmdline\":\"find /tmp/clusterproof-19624ef4-2-keys -name id_rsa\",\"proc.exepath\":\"/bin/busybox\",\"proc.name\":\"find\",\"proc.pname\":\"sh\",\"proc.tty\":0,\"user.l",
           "observed_at": null
         },
         {
           "kind": "alert",
-          "summary": "keys: reported by falco-xhfk5",
-          "detail": "{\"hostname\":\"worker-1\",\"output\":\"11:09:59.706129693: Warning Grep private keys or passwords activities found | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=find proc_exepath=/bin/find parent=sh command=find /tmp/clusterproof-9b24842a-1-keys -name id_rsa terminal=0 exe_flags=EXE_LOWER_LAYER container_id=dfd1ac8eed67 container_name=canary container_image_repository=registry.k8s.io/e2e-test-images/busybox container_image_tag=a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1 k8s_pod_name=clusterproof-9b24842a-1 k8s_ns_name=clusterproof-9b24842a\",\"output_fields\":{\"container.id\":\"dfd1ac8eed67\",\"container.image.repository\":\"registry.k8s.io/e2e-test-images/busybox\",\"container.image.tag\":\"a011be613b3edc2a6864b3d54acc0e4073fd9709183a0ff87c471cdfb81e93c1\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1797937799706129693,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-9b24842a\",\"k8s.pod.name\":\"clusterproof-9b24842a-1\",\"pro",
+          "summary": "dropped: reported by falco-cw268",
+          "detail": "{\"hostname\":\"control-plane-1\",\"output\":\"15:33:21.632077829: Critical Executing binary not part of base image | proc_exe=/tmp/true proc_sname=sh gparent=containerd-shim proc_exe_ino_ctime=1798299201630546910 proc_exe_ino_mtime=1798299201630546910 proc_exe_ino_ctime_duration_proc_start=1355356 proc_cwd=/ container_start_ts=1798299200009369760 evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=true proc_exepath=/tmp/true parent=sh command=true clusterproof-19624ef4-2-dropped terminal=0 exe_flags=EXE_WRITABLE|EXE_UPPER_LAYER container_id=bd16b7dbe94d container_name=canary container_image_repository=docker.io/library/alpine container_image_tag=3.22 k8s_pod_name=clusterproof-19624ef4-2 k8s_ns_name=clusterproof-19624ef4\",\"output_fields\":{\"container.id\":\"bd16b7dbe94d\",\"container.image.repository\":\"docker.io/library/alpine\",\"container.image.tag\":\"3.22\",\"container.name\":\"canary\",\"container.start_ts\":1798299200009369760,\"evt.arg.flags\":\"EXE_WRITABLE|EXE_UPPER_LAYER\",\"evt.time\":1",
           "observed_at": null
         }
       ],
-      "latency_ms": null,
+      "latency_ms": 11.7,
       "fix": null
     },
     {
@@ -278,6 +811,202 @@
         "summary": "Let Falco run on every node: tolerate every taint",
         "snippet": "# In Falco's Helm values\ntolerations:\n  - operator: Exists"
       }
+    },
+    {
+      "check_id": "detection/test-attacks",
+      "title": "Falco notices test attacks",
+      "control": "runtime-detection",
+      "scope": "node/worker-1",
+      "verdict": "proven",
+      "reason": "The node's own Falco reported 3 of 3 test attacks.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "An ordinary action in the same pod raised no alert",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "alert",
+          "summary": "netcat: reported by falco-lkxbj",
+          "detail": "{\"hostname\":\"worker-1\",\"output\":\"15:33:21.545487435: Warning Netcat runs inside container that allows remote code execution | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=nc proc_exepath=/bin/busybox parent=sh command=nc -w 1 127.0.0.1 9 -e /bin/true clusterproof-19624ef4-0-netcat terminal=0 exe_flags=EXE_LOWER_LAYER container_id=71efd8f585a0 container_name=canary container_image_repository=docker.io/library/alpine container_image_tag=3.22 k8s_pod_name=clusterproof-19624ef4-0 k8s_ns_name=clusterproof-19624ef4\",\"output_fields\":{\"container.id\":\"71efd8f585a0\",\"container.image.repository\":\"docker.io/library/alpine\",\"container.image.tag\":\"3.22\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1798299201545487435,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-19624ef4\",\"k8s.pod.name\":\"clusterproof-19624ef4-0\",\"proc.cmdline\":\"nc -w 1 127.0.0.1 9 -e /bin/true clusterproof-19624ef4-0-netcat\",\"proc.exepath\":\"/bin/busybox\",\"proc.name\":\"nc\",\"pro",
+          "observed_at": null
+        },
+        {
+          "kind": "alert",
+          "summary": "keys: reported by falco-lkxbj",
+          "detail": "{\"hostname\":\"worker-1\",\"output\":\"15:33:21.546836134: Warning Grep private keys or passwords activities found | evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=find proc_exepath=/bin/busybox parent=sh command=find /tmp/clusterproof-19624ef4-0-keys -name id_rsa terminal=0 exe_flags=EXE_LOWER_LAYER container_id=71efd8f585a0 container_name=canary container_image_repository=docker.io/library/alpine container_image_tag=3.22 k8s_pod_name=clusterproof-19624ef4-0 k8s_ns_name=clusterproof-19624ef4\",\"output_fields\":{\"container.id\":\"71efd8f585a0\",\"container.image.repository\":\"docker.io/library/alpine\",\"container.image.tag\":\"3.22\",\"container.name\":\"canary\",\"evt.arg.flags\":\"EXE_LOWER_LAYER\",\"evt.time\":1798299201546836134,\"evt.type\":\"execve\",\"k8s.ns.name\":\"clusterproof-19624ef4\",\"k8s.pod.name\":\"clusterproof-19624ef4-0\",\"proc.cmdline\":\"find /tmp/clusterproof-19624ef4-0-keys -name id_rsa\",\"proc.exepath\":\"/bin/busybox\",\"proc.name\":\"find\",\"proc.pname\":\"sh\",\"proc.tty\":0,\"user.lo",
+          "observed_at": null
+        },
+        {
+          "kind": "alert",
+          "summary": "dropped: reported by falco-lkxbj",
+          "detail": "{\"hostname\":\"worker-1\",\"output\":\"15:33:21.549600307: Critical Executing binary not part of base image | proc_exe=/tmp/true proc_sname=sh gparent=containerd-shim proc_exe_ino_ctime=1798299201548731217 proc_exe_ino_mtime=1798299201548731217 proc_exe_ino_ctime_duration_proc_start=686468 proc_cwd=/ container_start_ts=1798299199891546654 evt_type=execve user=<NA> user_uid=65532 user_loginuid=-1 process=true proc_exepath=/tmp/true parent=sh command=true clusterproof-19624ef4-0-dropped terminal=0 exe_flags=EXE_WRITABLE|EXE_UPPER_LAYER container_id=71efd8f585a0 container_name=canary container_image_repository=docker.io/library/alpine container_image_tag=3.22 k8s_pod_name=clusterproof-19624ef4-0 k8s_ns_name=clusterproof-19624ef4\",\"output_fields\":{\"container.id\":\"71efd8f585a0\",\"container.image.repository\":\"docker.io/library/alpine\",\"container.image.tag\":\"3.22\",\"container.name\":\"canary\",\"container.start_ts\":1798299199891546654,\"evt.arg.flags\":\"EXE_WRITABLE|EXE_UPPER_LAYER\",\"evt.time\":179",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": 6.2,
+      "fix": null
+    },
+    {
+      "check_id": "detection/alert-delivery",
+      "title": "Alerts reach their destination",
+      "control": "runtime-detection",
+      "scope": "destination/webhook",
+      "verdict": "proven",
+      "reason": "It accepted all 18 alerts sent to it during the test.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "Falco raised test alerts, and Falcosidekick counts what it receives",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "counts",
+          "summary": "18 received, 18 sent to webhook, 18 accepted",
+          "detail": null,
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "network/ingress-policy",
+      "title": "Network policies block incoming traffic",
+      "control": "network",
+      "scope": "node/control-plane-1",
+      "verdict": "proven",
+      "reason": "A forbidden connection to a pod on this node was blocked.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "It worked before the policy, and an allowed connection kept working",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "probe",
+          "summary": "port 8080 open, port 8081 closed, port 8082 closed",
+          "detail": "The policy allows only port 8080. Nobody listens on port 8082.",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "network/ingress-policy",
+      "title": "Network policies block incoming traffic",
+      "control": "network",
+      "scope": "node/gpu-1",
+      "verdict": "proven",
+      "reason": "A forbidden connection to a pod on this node was blocked.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "It worked before the policy, and an allowed connection kept working",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "probe",
+          "summary": "port 8080 open, port 8081 closed, port 8082 closed",
+          "detail": "The policy allows only port 8080. Nobody listens on port 8082.",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "network/ingress-policy",
+      "title": "Network policies block incoming traffic",
+      "control": "network",
+      "scope": "node/worker-1",
+      "verdict": "proven",
+      "reason": "A forbidden connection to a pod on this node was blocked.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "It worked before the policy, and an allowed connection kept working",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "probe",
+          "summary": "port 8080 open, port 8081 closed, port 8082 closed",
+          "detail": "The policy allows only port 8080. Nobody listens on port 8082.",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "network/egress-policy",
+      "title": "Network policies block outgoing traffic",
+      "control": "network",
+      "scope": "node/control-plane-1",
+      "verdict": "proven",
+      "reason": "A forbidden connection from a pod on this node was blocked.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "It worked before the policy, and an allowed connection kept working",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "probe",
+          "summary": "port 8080 open, port 8081 closed, port 8082 closed",
+          "detail": "The policy allows only port 8080. Nobody listens on port 8082.",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "network/egress-policy",
+      "title": "Network policies block outgoing traffic",
+      "control": "network",
+      "scope": "node/gpu-1",
+      "verdict": "proven",
+      "reason": "A forbidden connection from a pod on this node was blocked.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "It worked before the policy, and an allowed connection kept working",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "probe",
+          "summary": "port 8080 open, port 8081 closed, port 8082 closed",
+          "detail": "The policy allows only port 8080. Nobody listens on port 8082.",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
+    },
+    {
+      "check_id": "network/egress-policy",
+      "title": "Network policies block outgoing traffic",
+      "control": "network",
+      "scope": "node/worker-1",
+      "verdict": "proven",
+      "reason": "A forbidden connection from a pod on this node was blocked.",
+      "decided_by": null,
+      "positive_control": {
+        "description": "It worked before the policy, and an allowed connection kept working",
+        "passed": true
+      },
+      "evidence": [
+        {
+          "kind": "probe",
+          "summary": "port 8080 open, port 8081 closed, port 8082 closed",
+          "detail": "The policy allows only port 8080. Nobody listens on port 8082.",
+          "observed_at": null
+        }
+      ],
+      "latency_ms": null,
+      "fix": null
     }
   ]
 }

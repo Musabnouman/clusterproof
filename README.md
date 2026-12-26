@@ -4,9 +4,9 @@
 
 Most security tools read your settings. ClusterProof runs small, harmless tests and watches how your cluster reacts. You get a report card: what works (with proof), what does not, and how to fix it.
 
-![A ClusterProof report card. Privileged containers are refused in three namespaces but not in payments, where Pod Security only warns. Falco notices test attacks on two nodes but does not run on the GPU node. Pods in the shop namespace can read all Secrets in payroll. Each failure comes with a fix.](docs/images/report-card.svg)
+![A ClusterProof report card. Privileged containers are refused in three namespaces but not in payments, where Pod Security only warns. Falco notices test attacks on two nodes but does not run on the GPU node. Its alerts reach their destination, and network policies block traffic on all three nodes. Pods in the shop namespace can read all Secrets in payroll. Each failure comes with a fix.](docs/images/report-card.svg)
 
-*Real answers from our lab, put together in one report with friendlier names.*
+*Real answers from a practice cluster, with friendlier names for its machines. This is a part; [the whole report](docs/examples/report.json) has twelve checks.*
 
 ## Why test, when everything is green?
 
@@ -48,7 +48,17 @@ No cluster at hand? Clone this repository and look at the example, or build the 
 clusterproof show docs/examples/report.json
 ```
 
-More options, CI and the JSON report: [docs/usage.md](docs/usage.md). To let it test every hour and warn you when a protection breaks: [docs/schedule.md](docs/schedule.md).
+**On GitHub,** it can test a change of your policies before it is merged. Your workflow starts a throwaway cluster, installs your policies there, and lets ClusterProof try to get past them:
+
+```yaml
+- run: kind create cluster --wait 2m
+- run: kubectl apply -f policies/
+- uses: Musabnouman/clusterproof@v0.1.0
+```
+
+If a protection does not work, the step fails. The whole workflow and all settings: [docs/github-action.md](docs/github-action.md).
+
+More options and the JSON report: [docs/usage.md](docs/usage.md). To let it test your cluster every hour and warn you when a protection breaks: [docs/schedule.md](docs/schedule.md).
 
 ## What it tests
 
@@ -85,7 +95,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 
 ## Limits
 
-- It is young. It was tried on [five kinds of small clusters](docs/usage.md#where-it-was-tried), not yet on those of cloud providers.
+- It is young. It was tried on [five kinds of small clusters and seven versions of Kubernetes](docs/usage.md#where-it-was-tried), not yet on the clusters of cloud providers.
 - Falco is the only intrusion detector it knows.
 - *Proven* means one specific test got the right reaction at that moment. It does not mean every attack is stopped. An exception that only applies to certain pods, or a single Falco rule that is switched off, can [get past it](research/03-silent-failures/README.md#results).
 - It does not replace scanners such as [Trivy](https://github.com/aquasecurity/trivy) or [Kubescape](https://github.com/kubescape/kubescape). They find known weaknesses in images and settings; ClusterProof tells you whether your defences react.
@@ -103,6 +113,7 @@ Every request ClusterProof makes, and how it could be abused: [docs/threat-model
 | [The lab](docs/lab.md) | build a practice cluster with real security tools |
 | [Lab results](research/01-lab-ground-truth/README.md) | see the experiments behind the design |
 | [Who notices?](research/03-silent-failures/README.md) | see which tools notice when a protection silently stops |
+| [Which rights are enough?](research/04-single-rights/README.md) | see 60 kinds of rights tried out, on seven versions of Kubernetes |
 | [Contributing](CONTRIBUTING.md) | set up the code, run the tests, add a check |
 
 ## Roadmap

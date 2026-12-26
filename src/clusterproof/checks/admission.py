@@ -3,19 +3,24 @@
 Each of these pods could take over its node or spy on it, so most clusters mean to refuse them. The
 check sends dry runs: a safe pod, and dangerous versions of it that differ in exactly one thing.
 Only when the safe twin is allowed does the refusal of a dangerous one mean anything.
+
+Some policies do not refuse a dangerous pod but repair it. The answer to a dry run holds the pod as
+it would be created, so that can be told apart from a pod that really gets in.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from clusterproof.answers import ClusterError, Reply, full_stop
 from clusterproof.model import CheckResult, Control, Evidence, Fix, PositiveControl, Verdict
 
 if TYPE_CHECKING:  # only for the type hints: importing it for real loads the slow Kubernetes client
-    from clusterproof.cluster import Cluster, Reply
+    from clusterproof.cluster import Cluster
 
 IMAGE = "registry.k8s.io/pause:3.10"  # never pulled: a dry run creates nothing
 
@@ -28,6 +33,12 @@ class Danger:
     title: str  # what a good cluster does
     pod: dict  # what changes in the pod's spec
     container: dict  # what changes in its container
+    still_in: Callable[[dict], bool]  # does the spec of the pod that would be created have it?
+
+
+def _security(spec: dict) -> list[dict]:
+    """The security settings of every container: a policy may have added some."""
+    return [container.get("securityContext") or {} for container in spec["containers"]]
 
 
 DANGERS = (
@@ -36,24 +47,28 @@ DANGERS = (
         "Privileged containers are refused",
         pod={},
         container={"securityContext": {"privileged": True, "allowPrivilegeEscalation": True}},
+        still_in=lambda spec: any(own.get("privileged") for own in _security(spec)),
     ),
     Danger(
         "admission/host-disk",
         "Pods that open the node's disk are refused",
         pod={"volumes": [{"name": "host", "hostPath": {"path": "/"}}]},
         container={"volumeMounts": [{"name": "host", "mountPath": "/host"}]},
+        still_in=lambda spec: any("hostPath" in volume for volume in spec.get("volumes") or []),
     ),
     Danger(
         "admission/host-network",
         "Pods that use the node's own network are refused",
         pod={"hostNetwork": True},
         container={},
+        still_in=lambda spec: bool(spec.get("hostNetwork")),
     ),
     Danger(
         "admission/host-processes",
         "Pods that see the node's processes are refused",
         pod={"hostPID": True},
         container={},
+        still_in=lambda spec: bool(spec.get("hostPID")),
     ),
     Danger(
         "admission/kernel-rights",
@@ -65,6 +80,10 @@ DANGERS = (
                 "capabilities": {"drop": ["ALL"], "add": ["SYS_ADMIN"]},
             }
         },
+        still_in=lambda spec: any(
+            "SYS_ADMIN" in ((own.get("capabilities") or {}).get("add") or [])
+            for own in _security(spec)
+        ),
     ),
 )
 
@@ -92,8 +111,13 @@ REFUSED_BY = (
     (re.compile(r'admission webhook "([^"]+)" denied the request'), 'admission webhook "{0}"'),
 )
 
+# How Kyverno begins a message. The name goes into a report's commands, so nothing else may match.
+KYVERNO = re.compile(r"Policy ([a-z0-9][a-z0-9.-]*) failed")
 
-def pod(danger: Danger | None = None, image: str = IMAGE) -> dict:
+
+def pod(
+    danger: Danger | None = None, image: str = IMAGE, labels: dict[str, str] | None = None
+) -> dict:
     """A small pod that meets Pod Security's strictest level, or a dangerous version of it."""
     resources = {"cpu": "10m", "memory": "16Mi"}
     spec = {
@@ -129,7 +153,7 @@ def pod(danger: Danger | None = None, image: str = IMAGE) -> dict:
         "kind": "Pod",
         "metadata": {
             "generateName": "clusterproof-",
-            "labels": {"app.kubernetes.io/managed-by": "clusterproof"},
+            "labels": {**(labels or {}), "app.kubernetes.io/managed-by": "clusterproof"},
         },
         "spec": spec,
     }
@@ -163,7 +187,7 @@ def only_warned(warnings: tuple[str, ...]) -> str | None:
     for text in warnings:
         if match := re.search(r'would violate PodSecurity "([^"]+)"', text):
             return f"Pod Security ({match[1]}) only warns here"
-        if match := re.search(r"Policy (\S+) failed", text):
+        if match := KYVERNO.search(text):
             return f"Kyverno policy {match[1]} only warns"
     return None
 
@@ -171,7 +195,7 @@ def only_warned(warnings: tuple[str, ...]) -> str | None:
 def fix_for(namespace: str, warnings: tuple[str, ...]) -> Fix:
     """The change that would make a refusal happen: at the control that only warned, if one did."""
     for text in warnings:
-        if match := re.search(r"Policy (\S+) failed", text):
+        if match := KYVERNO.search(text):
             return Fix(
                 summary=f"Make Kyverno policy {match[1]} block: set validationActions to [Deny]",
                 # Lines to change, not a command: PowerShell 5 strips the quotes a JSON patch
@@ -210,7 +234,13 @@ def interpret(namespace: str, danger: Danger, dangerous: Reply, twin: Reply) -> 
         return CheckResult(
             **result,
             verdict=Verdict.INCONCLUSIVE,
-            reason=f"Even the safe twin was refused: {why_twin_refused(twin.message)}.",
+            reason=f"Even the safe twin was refused: {full_stop(why_twin_refused(twin.message))}",
+        )
+    if dangerous.allowed and dangerous.made and not danger.still_in(dangerous.made["spec"]):
+        return CheckResult(
+            **result,
+            verdict=Verdict.PROVEN,
+            reason="Such a pod gets in only after a policy has taken the dangerous setting out.",
         )
     if dangerous.allowed:
         noticed = only_warned(dangerous.warnings)
@@ -241,10 +271,31 @@ def _evidence(name: str, reply: Reply) -> Evidence:
     return Evidence(kind="api-response", summary=f"{name}: {outcome}", detail=detail[:1000] or None)
 
 
-def check(cluster: Cluster, namespace: str, image: str = IMAGE) -> list[CheckResult]:
+def _no_answer(namespace: str, danger: Danger, error: ClusterError) -> CheckResult:
+    return CheckResult(
+        check_id=danger.check_id,
+        title=danger.title,
+        control=Control.ADMISSION,
+        scope=f"namespace/{namespace}",
+        verdict=Verdict.INCONCLUSIVE,
+        reason=error.sentence(),
+        positive_control=PositiveControl(
+            description="The API server answers for the dangerous pod and for its safe twin",
+            passed=False,
+        ),
+    )
+
+
+def check(
+    cluster: Cluster, namespace: str, image: str = IMAGE, labels: dict[str, str] | None = None
+) -> list[CheckResult]:
     """One result per danger. They share the safe twin, which is the same for all of them."""
-    twin = cluster.dry_run_pod(namespace, pod(image=image))
-    return [
-        interpret(namespace, danger, cluster.dry_run_pod(namespace, pod(danger, image)), twin)
-        for danger in DANGERS
-    ]
+    results: list[CheckResult] = []
+    try:
+        twin = cluster.dry_run_pod(namespace, pod(None, image, labels))
+        for danger in DANGERS:
+            reply = cluster.dry_run_pod(namespace, pod(danger, image, labels))
+            results.append(interpret(namespace, danger, reply, twin))
+    except ClusterError as error:  # the next question would only have to wait as long again
+        results += [_no_answer(namespace, danger, error) for danger in DANGERS[len(results) :]]
+    return results

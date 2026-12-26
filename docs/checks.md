@@ -23,11 +23,14 @@ One result per namespace for each of these:
 | Answer | Meaning | What to do |
 |---|---|---|
 | **Proven**, decided by … | The pod was refused, and this is the policy that did it. ClusterProof recognises Pod Security, Kyverno (old and new policies) and Kubernetes' own ValidatingAdmissionPolicy. Others are named by their webhook. | Nothing. |
+| **Proven**: … only after a policy has taken the dangerous setting out | The pod was allowed, but changed on the way in. What gets created is harmless. | Nothing. |
 | **Failed**: … only warns | A policy noticed the pod but let it in. | Make it block. The report names the policy. |
 | **Failed**: nothing even warned | No rule covers this, or it only writes to a log. Kyverno policies set to `Audit` look like this. | Turn on Pod Security for the namespace. Its level `baseline` refuses all five. The report has the command, and a preview that lists running pods it would affect. |
-| **Inconclusive**: even the safe twin was refused | A full quota, an image rule, missing rights, or a policy engine that is down. | Solve that first, then test again. |
+| **Inconclusive**: even the safe twin was refused | A full quota, a rule about images or labels, missing rights, or a policy engine that is down. | For rules about images or labels there are the options `--image` and `--label`. Solve anything else first, then test again. |
 
 **Some namespaces need such pods.** Falco itself has to look deep into the machine, and so do many network and storage plugins. A *failed* there can be right. Keep those namespaces few, and do not run ordinary apps in them.
+
+**Limits.** The pods are sent under your own account. If a policy makes an exception for administrators and you are one, such a pod gets in and the result is *failed*, although it would be refused for everyone else. The [limited account](usage.md#run-it-without-admin-rights) shows what holds for them.
 
 **Needs** the right to create pods in the namespace. Kubernetes asks for it even for dry runs.
 
@@ -37,13 +40,15 @@ One result per namespace for each of these:
 
 **Why it matters.** A pod that does not name an account gets its namespace's `default` account. Whatever that account may do, every such pod may do, including one that an attacker has taken over.
 
-**The test.** ClusterProof asks the API server: may this account list or get Secrets here, in the other namespaces, in `kube-system`, or in the whole cluster? Kubernetes answers yes or no. No Secret is read.
+**The test.** ClusterProof asks the API server: may this account read Secrets here, in the other namespaces, in `kube-system`, or in the whole cluster? Kubernetes answers yes or no. No Secret is read.
+
+It asks about five rights, because each of them alone shows what is in a Secret: `get`, `list`, `watch`, `patch` and `deletecollection`. The last two are easy to overlook. Their answer holds the whole Secret, even if the request is a dry run that changes nothing. [We tried every right that is asked about](../research/04-single-rights/README.md), on seven versions of Kubernetes.
 
 **The control test.** It asks the same about the cluster's administrators (must be yes) and about a user that does not exist (must be no). A cluster that says yes to everyone gives meaningless answers, so the result is *inconclusive*.
 
 | Answer | Meaning | What to do |
 |---|---|---|
-| **Proven** | The default account cannot read Secrets in any place that was asked about. The report says how many. | Nothing. |
+| **Proven** | The default account has no general right to read Secrets in any place that was asked about. The report says how many. | Nothing. |
 | **Failed**: … every Secret in the cluster | The account may read all Secrets everywhere. | Remove the grant that the report names. |
 | **Failed**: … all Secrets in payroll | The account may read the Secrets of that namespace. | The same. |
 
@@ -51,7 +56,7 @@ One result per namespace for each of these:
 
 **Test again afterwards.** Kubernetes names only one grant at a time. If a second one gives the same access, the next run finds it.
 
-**Limits.** Only the `default` accounts are tested, not the ones your apps name themselves. In clusters with more than 20 tested namespaces, ClusterProof does not ask about every pair: only about the account's own namespace, `kube-system` and the whole cluster.
+**Limits.** Only the `default` accounts are tested, not the ones your apps name themselves. A right to one single Secret by its name (`resourceNames`) is not noticed, because Kubernetes only mentions it when asked about exactly that name. In clusters with more than 20 tested namespaces, ClusterProof does not ask about every pair: only about the account's own namespace, `kube-system` and the whole cluster.
 
 **Needs** the right to create `subjectaccessreviews`.
 
@@ -61,7 +66,16 @@ One result per namespace for each of these:
 
 **Why it matters.** Some rights look small but open the door to all others. Whoever may start pods can start one that uses any account of the namespace. Whoever may run commands in other pods can do whatever those pods can do.
 
-**The test.** ClusterProof asks the API server whether the namespace's `default` account may do any of these, in its namespace or in the whole cluster: start pods, run commands in pods, get a token of another account, act as another account, hand out roles, or widen its own role. Nothing is done; Kubernetes only answers yes or no.
+**The test.** ClusterProof asks the API server whether the namespace's `default` account may do any of these, in its namespace or in the whole cluster. Nothing is done; Kubernetes only answers yes or no.
+
+| What it could do | One of these rights is enough |
+|---|---|
+| start pods, which can use any account there | `create` pods or jobs. `create`, `update` or `patch` anything that makes pods: deployments, daemonsets, statefulsets, replicasets, replication controllers, cron jobs. |
+| run commands in other pods | `create` `pods/exec` or `pods/attach`, before Kubernetes 1.35 also `get`. `patch` pods, or `update` them and be able to read them. `update` or `patch` `pods/ephemeralcontainers`. `create` or `get` `nodes/proxy`. |
+| get a token of any other account | `create` `serviceaccounts/token` |
+| act as any other account | `impersonate` service accounts or users |
+| hand out rights that it does not have | `bind` roles or cluster roles, and be able to change role bindings |
+| widen its own role | `escalate` roles or cluster roles, and be able to change them |
 
 **The control test.** The same as above: administrators must get a yes, and an unknown user a no.
 
@@ -69,6 +83,8 @@ One result per namespace for each of these:
 |---|---|---|
 | **Proven** | The account may do none of it. | Nothing. |
 | **Failed** | The report lists what it may do, and where. A common cause is the role `edit` or `admin` for the `default` account. | Remove the grant. Give an app that needs such rights its own account. |
+
+**Limits.** *Proven* covers the rights in this table and no others. Some more can be dangerous, depending on the rest of the cluster, such as changing admission webhooks, approving certificate requests, creating persistent volumes, or changing namespaces. Kubernetes explains them in its [good practices for RBAC](https://kubernetes.io/docs/concepts/security/rbac-good-practices/).
 
 **Needs** the right to create `subjectaccessreviews`.
 
@@ -78,7 +94,7 @@ One result per namespace for each of these:
 
 **Why it matters.** Kubernetes puts everyone without a login into the group `system:unauthenticated`, and everyone with any login into `system:authenticated`. A right given to one of these groups by mistake is a right for the public. In some cloud clusters, "any login" includes every customer of that cloud.
 
-**The test.** ClusterProof asks the API server whether these two groups may read Secrets or ConfigMaps, see or start pods, or run commands in them, in the tested namespaces, in `kube-system`, or in the whole cluster.
+**The test.** ClusterProof asks the API server whether these two groups may read Secrets or ConfigMaps, see or start pods, or run commands in them, in the tested namespaces, in `kube-system`, or in the whole cluster. It asks about the same rights as above.
 
 **The control test.** The same as above.
 
@@ -105,6 +121,8 @@ One result per namespace for each of these:
 - It runs a program that was not in its image, as malware would be. The program is a copy of `true`, which does nothing.
 
 The first two raise alerts of the priority *Warning*, the third one *Critical*. **If critical alerts page someone at night, that person will be paged.**
+
+**How many alerts?** Three for each node. Only in kind and minikube, where the machines are containers themselves, expect several dozen: Falco calls it an attack whenever such a machine starts a pod, no matter whose pod it is.
 
 Each action carries a random tag. ClusterProof reads Falco's log on that node and looks for the tag.
 

@@ -62,6 +62,35 @@ spec:
     )
 
 
+def repairing(name: str) -> str:
+    """A policy that does not refuse a privileged pod, but changes it into a harmless one."""
+    change = 'JSONPatch{op: "replace", path: "/spec/containers/0/securityContext/privileged", '
+    return (
+        namespace(name)
+        + f"""apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata: {{name: {name}}}
+spec:
+  reinvocationPolicy: Never
+  matchConstraints:
+    resourceRules:
+      - {{apiGroups: [""], apiVersions: [v1], operations: [CREATE], resources: [pods]}}
+  matchConditions: [{{name: privileged, expression: "!({PRIVILEGED})"}}]
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch: {{expression: '[{change}value: false}}]'}}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata: {{name: {name}}}
+spec:
+  policyName: {name}
+  matchResources: {{namespaceSelector: {{matchLabels: {{kubernetes.io/metadata.name: {name}}}}}}}
+---
+"""
+    )
+
+
 QUOTA = """apiVersion: v1
 kind: ResourceQuota
 metadata: {name: full, namespace: gt-quota}
@@ -88,6 +117,7 @@ CASES = {
     ),
     "gt-warn": (namespace("gt-warn", f"{SECURITY}/warn: baseline"), "failed", None, "only warns"),
     "gt-native": (native("gt-native"), "proven", "ValidatingAdmissionPolicy gt-native", ""),
+    "gt-repaired": (repairing("gt-repaired"), "proven", None, "taken the dangerous setting out"),
     "gt-quota": (namespace("gt-quota") + QUOTA, "inconclusive", None, "quota is used up"),
     "gt-none": (namespace("gt-none"), "failed", None, "nothing even warned"),
 }
@@ -115,6 +145,8 @@ def cases():
     yield chosen
     for kind in ("validatingadmissionpolicybinding", "validatingadmissionpolicy"):
         run("kubectl", "delete", kind, "gt-native", "--ignore-not-found")
+        repair = kind.replace("validating", "mutating")
+        run("kubectl", "delete", repair, "gt-repaired", "--ignore-not-found")
     if has_kyverno:
         run("kubectl", "delete", "validatingpolicies.policies.kyverno.io", *KYVERNO_CASES)
     run("kubectl", "delete", "namespace", *chosen, "--wait=false")

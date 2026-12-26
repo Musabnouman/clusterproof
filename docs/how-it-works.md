@@ -41,6 +41,7 @@ We learned this the hard way. While building the lab, two of our own tests were 
 |---|---|
 | `cli.py` | the commands and their options |
 | `cluster.py` | the only file that talks to Kubernetes |
+| `answers.py` | what Kubernetes can answer, and the errors for "there was no answer" |
 | `checks/admission.py`, `access.py`, `detection.py`, `delivery.py`, `network.py` | one file per check |
 | `checks/camp.py` | starts the small test pods and always removes them |
 | `model.py` | the report format, and the control-test rule |
@@ -55,6 +56,10 @@ Each check has two halves. `check()` collects answers from the cluster. `interpr
 **Dry runs instead of real attacks.** A dry run passes through the same policies as a real request, so the answer is just as true, and nothing is left behind.
 
 **Read the message, not the error number.** When a pod is refused, Pod Security answers with HTTP code 403, Kyverno with 400, and Kubernetes' own policies with 422, which normally means "malformed request". Judging by the number would have called a working policy a broken test.
+
+**An error is not a "no".** A busy API server sometimes answers "try again later". A program that takes this for "no" would report "this account cannot read Secrets", and nobody would know better. So a question without a real answer is an error in ClusterProof, never a "no". It asks again a few times, and if there is still no answer, the result is *inconclusive*. We tried this with a middleman that broke up to a tenth of all answers: in 112 runs, nothing false was claimed.
+
+**Clean up, whatever happens.** Ctrl+C or a cancelled CI job does not break off the program in the middle. From then on every new question is refused, so all checks end the usual way, and the usual way includes removing the test pods.
 
 **Ask Kubernetes instead of reading its rules.** Access could be worked out from roles and bindings, but some clusters use other systems as well. Asking "may this account do that?" gives the answer that really counts.
 

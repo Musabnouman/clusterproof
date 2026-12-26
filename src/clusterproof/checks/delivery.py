@@ -117,6 +117,11 @@ def between(before: dict[str, Counts], after: dict[str, Counts]) -> Counts | Non
 COUNTED = "Falco raised test alerts, and Falcosidekick counts what it receives"
 
 
+def unknown(reason: str) -> CheckResult:
+    """For when the check itself broke down."""
+    return _result(Verdict.INCONCLUSIVE, reason, passed=False)
+
+
 def _result(
     verdict: Verdict, reason: str, passed: bool = True, control: str = COUNTED, **more
 ) -> CheckResult:

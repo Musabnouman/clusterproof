@@ -78,5 +78,4 @@ It does not ask "did a run fail?" but "when was the last good run?". That one qu
 ## Good to know
 
 - **Whoever can change the namespace `clusterproof` can silence it**, for example by accepting a bad report. Give nobody rights there who does not need them.
-- A ConfigMap holds at most 1 MB. That is enough for a report about 100 namespaces. For more, test the important ones by name: add `--namespace=shop` and so on to `args`.
 - To stop everything: `kubectl delete -f deploy/schedule.yaml`.

@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from clusterproof.answers import full_stop
 from clusterproof.checks.admission import why_twin_refused
 
 if TYPE_CHECKING:
@@ -81,16 +82,20 @@ class Camp:
     cluster: Cluster
     run: str
     namespace: str
+    labels: dict[str, str] = field(default_factory=dict)  # extra ones, which a policy may demand
     _pods: set[str] = field(default_factory=set)
     _policies: set[str] = field(default_factory=set)
 
     def start(self, pod: dict) -> str | None:
         """Create a pod. Returns why it was refused, or None if it was not."""
+        name = pod["metadata"]["name"]
+        pod["metadata"]["labels"] = {**self.labels, **pod["metadata"]["labels"]}
+        self._pods.add(name)  # before asking: if the answer gets lost, the pod may be there anyway
         reply = self.cluster.create_pod(self.namespace, pod)
-        if not reply.allowed:
-            return why_twin_refused(reply.message)
-        self._pods.add(pod["metadata"]["name"])
-        return None
+        if reply.allowed:
+            return None
+        self._pods.discard(name)
+        return why_twin_refused(reply.message)
 
     def pods(self) -> dict[str, dict]:
         """The namespace's pods by name, as the cluster sees them now."""
@@ -109,18 +114,18 @@ class Camp:
 
     def add_policy(self, name: str, spec: dict) -> str | None:
         """Create a network policy. Returns why it was refused, or None if it was not."""
-        reply = self.cluster.create_network_policy(self.namespace, name, spec)
-        if not reply.allowed:
-            return why_twin_refused(reply.message)
         self._policies.add(name)
-        return None
+        reply = self.cluster.create_network_policy(self.namespace, name, spec)
+        if reply.allowed:
+            return None
+        self._policies.discard(name)
+        return why_twin_refused(reply.message)
 
     def remove_policy(self, name: str) -> None:
         self.cluster.delete_network_policy(self.namespace, name)
-        self._policies.discard(name)
 
     def leave(self) -> None:
-        """Remove everything that is still there."""
+        """Remove everything; what is gone already does no harm."""
         for name in sorted(self._policies):
             self.cluster.delete_network_policy(self.namespace, name)
         for name in sorted(self._pods):
@@ -128,26 +133,32 @@ class Camp:
 
 
 @contextmanager
-def camp(cluster: Cluster, namespace: str | None = None) -> Iterator[Camp]:
+def camp(
+    cluster: Cluster, namespace: str | None = None, labels: dict[str, str] | None = None
+) -> Iterator[Camp]:
     """A place for test pods that is cleaned up whatever happens."""
     run = f"clusterproof-{secrets.token_hex(4)}"
     if namespace:
-        home = Camp(cluster, run, namespace)
+        home = Camp(cluster, run, namespace, labels or {})
         try:
             yield home
         finally:
             home.leave()
         return
     # The strictest Pod Security level, for our own pods too.
-    created = cluster.create_namespace(
-        run, {**OURS, "pod-security.kubernetes.io/enforce": "restricted"}
-    )
-    if not created.allowed:
-        raise Refused(f"The temporary namespace was refused: {why_twin_refused(created.message)}.")
+    strict = {**(labels or {}), **OURS, "pod-security.kubernetes.io/enforce": "restricted"}
+    refused = None
     try:
-        yield Camp(cluster, run, run)
+        created = cluster.create_namespace(run, strict)
+        if created.allowed:
+            yield Camp(cluster, run, run, labels or {})
+        else:
+            refused = why_twin_refused(created.message)
     finally:
-        cluster.delete_namespace(run)
+        if not refused:  # also when the answer got lost: the namespace may be there anyway
+            cluster.delete_namespace(run)
+    if refused:
+        raise Refused(f"The temporary namespace was refused: {full_stop(refused)}")
 
 
 def problem(pod: dict | None, wanted: str) -> str | None:
@@ -164,4 +175,7 @@ def problem(pod: dict | None, wanted: str) -> str | None:
     for condition in status.get("conditions") or []:
         if condition["type"] == "PodScheduled" and condition["status"] == "False":
             return f"it could not be scheduled ({condition.get('message', '')[:150]})"
-    return f"it ended as {status.get('phase', 'unknown')}"
+    phase = status.get("phase", "Unknown")
+    if phase in ("Pending", "Unknown"):
+        return f"it was still {phase} when the time was up; is the node working?"
+    return f"it ended as {phase}"

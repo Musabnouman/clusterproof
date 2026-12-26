@@ -1,5 +1,5 @@
 # ClusterProof as a step in a GitHub Actions workflow. How to use it: docs/github-action.md
-name: ClusterProof
+name: ClusterProof Kubernetes Security Test
 description: Test whether the security controls of a Kubernetes cluster really work, not just whether they are installed.
 branding:
   icon: shield
@@ -24,11 +24,14 @@ inputs:
   fail:
     description: Set this to "false" to only report. By default the step fails if a check failed.
     default: "true"
+  options:
+    description: More options of "clusterproof check", separated by spaces, such as --label team=web.
+    default: ""
 
 outputs:
   report:
     description: Path of the full report, a JSON file. It is there even if the step failed.
-    value: ${{ steps.check.outputs.report }}
+    value: ${{ steps.result.outputs.report }}
 
 runs:
   using: composite
@@ -63,9 +66,9 @@ runs:
         KUBECONFIG_FILE: ${{ inputs.kubeconfig }}
         CONTEXT: ${{ inputs.context }}
         FAIL: ${{ inputs.fail }}
+        OPTIONS: ${{ inputs.options }}
       run: |
         set -f # a * in a namespace name must not become a list of files
-        clusterproof() { "$VENV/bin/python" -m clusterproof "$@"; }
         # A folder of its own for every run: a job may use this action more than once.
         report="$(mktemp -d "$RUNNER_TEMP/clusterproof-report.XXXXXX")/report.json"
         args=(--output "$report")
@@ -75,21 +78,34 @@ runs:
         if [ -n "$KUBECONFIG_FILE" ]; then args+=(--kubeconfig "$KUBECONFIG_FILE"); fi
         if [ -n "$CONTEXT" ]; then args+=(--context "$CONTEXT"); fi
         if [ "$FAIL" = true ]; then args+=(--exit-code 1); fi
+        # shellcheck disable=SC2206 # splitting it at the spaces is what we want
+        args+=($OPTIONS)
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        # With exec, this shell turns into ClusterProof. When a job is cancelled, GitHub tells only the
+        # shell, and ClusterProof has to know, or it could not remove its test pods.
+        exec "$VENV/bin/python" -m clusterproof check "${args[@]}"
 
-        code=0
-        clusterproof check "${args[@]}" || code=$?
-        if [ -f "$report" ]; then
-          echo "report=$report" >> "$GITHUB_OUTPUT"
-          # The same card on the run's summary page. Escaped, because it quotes the cluster.
-          {
-            echo "<pre>"
-            clusterproof show "$report" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'
-            echo "</pre>"
-          } >> "$GITHUB_STEP_SUMMARY"
-          # No answer is not good news. Without this, a green step would hide it.
-          unsure="$(grep -c '"verdict": "inconclusive"' "$report" || true)"
-          if [ "$unsure" -gt 0 ]; then
-            echo "::warning title=ClusterProof::Checks without an answer: $unsure. The log says why."
-          fi
+    - name: Show the result on the run's page
+      id: result
+      if: ${{ !cancelled() }} # also when a check failed
+      shell: bash
+      env:
+        VENV: ${{ runner.temp }}/clusterproof
+        PYTHONPATH: ${{ github.action_path }}/src
+        COLUMNS: "110"
+        REPORT: ${{ steps.check.outputs.report }}
+      run: |
+        # Without a report, the checks could not run. The step before has said why.
+        if [ ! -f "$REPORT" ]; then exit 0; fi
+        echo "report=$REPORT" >> "$GITHUB_OUTPUT"
+        # Escaped, because the report quotes the cluster.
+        {
+          echo "<pre>"
+          "$VENV/bin/python" -m clusterproof show "$REPORT" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'
+          echo "</pre>"
+        } >> "$GITHUB_STEP_SUMMARY"
+        # No answer is not good news. Without this, a green step would hide it.
+        unsure="$(grep -c '"verdict": "inconclusive"' "$REPORT" || true)"
+        if [ "$unsure" -gt 0 ]; then
+          echo "::warning title=ClusterProof::Checks without an answer: $unsure. The log says why."
         fi
-        exit "$code"

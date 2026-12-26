@@ -1,5 +1,7 @@
 """clusterproof check against accounts whose rights are known, including the two-grants trap."""
 
+import json
+
 import pytest
 
 from .conftest import check, kubectl, run
@@ -61,6 +63,28 @@ def test_removing_one_of_two_grants_is_not_enough(tmp_path) -> None:
     }
     apply_fix(second)
     assert verdict(tmp_path, "gt-shop")["verdict"] == "proven"
+
+
+@pytest.mark.parametrize("name", ["--all", "x; touch owned #", 'a" of "b'])
+def test_the_name_of_a_grant_never_becomes_part_of_a_command(name: str, tmp_path) -> None:
+    # Kubernetes really accepts such names, and people paste the commands of a fix into a shell.
+    api = "rbac.authorization.k8s.io"
+    binding = {
+        "apiVersion": f"{api}/v1",
+        "kind": "RoleBinding",
+        "metadata": {"name": name, "namespace": "gt-pay"},
+        "subjects": [{"kind": "ServiceAccount", "name": "default", "namespace": "gt-pay"}],
+        "roleRef": {"apiGroup": api, "kind": "ClusterRole", "name": "gt-reader"},
+    }
+    kubectl("create", "--filename", "-", stdin=json.dumps(binding))
+    try:
+        result = verdict(tmp_path, "gt-pay")
+    finally:
+        kubectl("delete", "--filename", "-", stdin=json.dumps(binding))
+    assert result["verdict"] == "failed"
+    assert name in result["evidence"][0]["detail"].replace("\\", "")
+    commands = [line for line in result["fix"]["snippet"].splitlines() if line[0] != "#"]
+    assert not any(f" {name} " in f"{command} " for command in commands)
 
 
 def test_the_role_edit_leads_to_more_rights_and_the_fix_takes_it_back(tmp_path) -> None:

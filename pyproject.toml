@@ -27,10 +27,11 @@ classifiers = [
     "Topic :: Security",
 ]
 dependencies = [
-    "typer>=0.16",     # the command line: commands, options, --help
-    "pydantic>=2.11",  # the result format: validation and a JSON Schema for other tools
+    "typer>=0.27",     # the command line: commands, options, --help
+    "pydantic>=2.13",  # the result format: validation and a JSON Schema for other tools
     "rich>=14",        # the report card: colour and layout in the terminal
-    "kubernetes>=31",  # the official client for the Kubernetes API
+    "kubernetes>=37",  # the official client for the Kubernetes API
+    "urllib3>=2.8",    # what that client uses to send requests; also sends the chat warnings
 ]
 
 [project.optional-dependencies]

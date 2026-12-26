@@ -1,19 +1,23 @@
 """The command line, run the way a person would run it."""
 
+import errno
 import io
 import json
+import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
 from clusterproof import __version__, notify
-from clusterproof.checks import admission, camp, detection, network
-from clusterproof.cli import app
-from clusterproof.cluster import Cluster, ClusterError, Reply, Review
+from clusterproof.answers import ClusterError, Reply, Review
+from clusterproof.checks import admission, camp, delivery, detection, network
+from clusterproof.cli import app, main
+from clusterproof.cluster import Cluster
 from clusterproof.model import Report, Verdict
 from clusterproof.render import render
 
@@ -67,7 +71,10 @@ class FakeCluster:
     cases = {"shop": "psa", "default": "none"}
 
     def __init__(self, replies: dict) -> None:
-        self.replies = replies
+        self.replies, self.left_behind = replies, set()
+
+    def stop(self) -> None:
+        pass
 
     def version(self) -> str:
         return "v1.36.4"
@@ -243,7 +250,7 @@ def test_check_explains_why_it_cannot_run(monkeypatch) -> None:
 def test_real_pods_run_only_when_asked_for(fake_cluster, monkeypatch) -> None:
     images = []
     for module in (detection, network):
-        monkeypatch.setattr(module, "check", lambda _, image, home: images.append(image) or [])
+        monkeypatch.setattr(module, "check", lambda _, image, *rest: images.append(image) or [])
     assert "add --canaries" in runner.invoke(app, ["check"]).output
     assert images == []
     assert runner.invoke(app, ["check", "--canaries"]).exit_code == 0
@@ -336,10 +343,122 @@ def test_the_json_report_is_saved_even_if_printing_stops_early(
         console.on_broken_pipe()  # what rich calls when the reader has gone
 
     monkeypatch.setattr("clusterproof.cli.render", closed_pipe)
-    monkeypatch.setattr("clusterproof.cli._mute", lambda: None)  # keep pytest's own output
+    monkeypatch.setattr("clusterproof.cli._mute", lambda stream: None)  # keep pytest's own
     out = tmp_path / "report.json"
     assert runner.invoke(app, ["check", "--output", str(out), "--exit-code", "3"]).exit_code == 3
     assert Report.model_validate_json(out.read_text(encoding="utf-8")).results
+
+
+def test_a_card_that_cannot_be_printed_is_an_error_but_costs_nothing_else(
+    fake_cluster, monkeypatch, tmp_path, sample_path
+) -> None:
+    def full_disk(report, console, baseline) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr("clusterproof.cli.render", full_disk)
+    monkeypatch.setattr("clusterproof.cli._mute", lambda stream: None)  # keep pytest's own
+    out = tmp_path / "report.json"
+    for command in (["check", "--output", str(out)], ["show", str(sample_path)]):
+        result = runner.invoke(app, command)
+        assert result.exit_code == 2
+        assert "The report card could not be printed (No space left on device)." in result.output
+    assert Report.model_validate_json(out.read_text(encoding="utf-8")).results
+
+
+def test_a_program_may_start_us_without_any_outputs(monkeypatch) -> None:
+    for name in ("stdout", "stderr"):
+        monkeypatch.setattr(sys, name, None)  # what Python does if they are closed
+    main()
+    for stream in (sys.stdout, sys.stderr):
+        stream.write("nobody reads this")
+        stream.close()
+
+
+def test_a_report_that_cannot_be_saved_is_noticed_before_the_checks(fake_cluster, tmp_path) -> None:
+    for target, words in (
+        (tmp_path / "missing" / "report.json", "there is no folder"),
+        ("json", "needs the name of a file, such as report.json"),  # as in `kubectl -o json`
+    ):
+        result = runner.invoke(app, ["check", "--output", str(target)])
+        assert result.exit_code == 2
+        assert words in result.output
+        assert "proven" not in result.output
+
+
+def test_a_report_that_gets_lost_after_the_checks_is_an_error(
+    fake_cluster, monkeypatch, tmp_path
+) -> None:
+    def full(*args, **kwargs) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_text", full)
+    result = runner.invoke(app, ["check", "--output", str(tmp_path / "report.json")])
+    assert result.exit_code == 2
+    assert "10 of 15 proven" in result.output
+    assert "could not be saved" in result.output
+    assert "No space left on device" in result.output
+
+
+def test_labels_reach_the_test_pods(fake_cluster, monkeypatch) -> None:
+    seen = []
+    real = FakeCluster.dry_run_pod
+    monkeypatch.setattr(
+        FakeCluster,
+        "dry_run_pod",
+        lambda self, namespace, pod: seen.append(pod) or real(self, namespace, pod),
+    )
+    assert runner.invoke(app, ["check", "--label", "team=web", "--label", "a/b="]).exit_code == 0
+    assert len(seen) == 12
+    for pod in seen:
+        assert pod["metadata"]["labels"].items() >= {"team": "web", "a/b": ""}.items()
+
+
+@pytest.mark.parametrize("label", ["team", "=web", ""])
+def test_a_label_without_a_name_or_a_value_is_explained(label: str, fake_cluster) -> None:
+    result = runner.invoke(app, ["check", "--label", label])
+    assert result.exit_code == 2
+    assert "--label needs KEY=VALUE, such as team=web" in result.output
+
+
+def test_a_broken_delivery_check_does_not_lose_what_falco_showed(
+    fake_cluster, monkeypatch, sample_report
+) -> None:
+    def refuse(*args):
+        raise ClusterError("the connection to the API server broke")
+
+    found = [r for r in sample_report.results if r.check_id.startswith("detection/")]
+    monkeypatch.setattr(detection, "check", lambda *args: found)
+    monkeypatch.setattr(delivery, "check", refuse)
+    monkeypatch.setattr(network, "check", lambda *args: [])
+    result = runner.invoke(app, ["check", "--canaries"])
+    assert result.exit_code == 0, result.output
+    assert found[0].title in result.output
+    assert "Alerts reach their destination" in result.output
+    assert "The connection to the API server broke." in result.output
+
+
+def test_text_that_the_terminal_cannot_show_does_not_end_the_run(sample_report, tmp_path) -> None:
+    # Windows writes files and pipes in an old encoding, and policies may speak Chinese.
+    sample_report.results[0].reason = "Policy: \u4e0d\u5141\u8bb8 (not allowed)"
+    file = tmp_path / "report.json"
+    file.write_text(sample_report.model_dump_json(), encoding="utf-8")
+    command = [sys.executable, "-m", "clusterproof", "show", str(file)]
+    env = {**os.environ, "PYTHONIOENCODING": "ascii"}
+    done = subprocess.run(  # noqa: S603
+        command, capture_output=True, text=True, env=env, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    assert "??? (not allowed)" in done.stdout
+
+
+def test_a_scope_without_a_kind_is_printed_as_it_is(sample_report: Report) -> None:
+    first = sample_report.results[0]
+    sample_report.results = [
+        first.model_copy(update={"scope": s}) for s in ("everything", "node/a")
+    ]
+    out = io.StringIO()
+    render(sample_report, Console(file=out, width=120, color_system=None))
+    assert "(everything, node/a)" in out.getvalue()
 
 
 def test_failing_canary_checks_do_not_lose_the_other_results(fake_cluster, monkeypatch) -> None:
@@ -351,4 +470,4 @@ def test_failing_canary_checks_do_not_lose_the_other_results(fake_cluster, monke
     result = runner.invoke(app, ["check", "--canaries"])
     assert result.exit_code == 0
     assert "10 of 18 proven" in result.output
-    assert result.output.count("this account may not list pods") == 2  # Falco, and the network
+    assert result.output.count("This account may not list pods.") == 2  # Falco, and the network

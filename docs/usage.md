@@ -49,6 +49,8 @@ In the fourth one, ClusterProof has to report that network policies do nothing, 
 
 It also found a fault there that we had not planned. All pods were running, but on some nodes Falco's alerts were stuck, in 8 of 8 checks. The machine lacked a kernel module (`br_netfilter`), so pods could not reach a service whose pod runs on their own node, and that included the cluster's DNS. With the module loaded and nothing else changed, 6 of 6 checks were fine.
 
+**Versions of Kubernetes:** 1.31 to 1.37. The same workflow runs the tests for access and network policies on each of them. **Networks:** IPv4 and IPv6. **Your own computer:** Linux and Windows. On macOS we could only try what needs no cluster, such as printing a saved report.
+
 **Not tried yet:** the clusters of cloud providers (EKS, GKE, AKS), OpenShift, and Windows nodes. If you try one, [tell us how it went](https://github.com/Musabnouman/clusterproof/issues).
 
 ## Options of `check`
@@ -64,10 +66,19 @@ It also found a fault there that we had not planned. All pods were running, but 
 | `--baseline FILE` | Compare with this earlier report, and say what got worse since. |
 | `--webhook ADDRESS` | Send a short warning to this chat webhook if anything failed, or with `--baseline`, if anything got worse. Better set the variable `CLUSTERPROOF_WEBHOOK`: the address is a secret, and commands end up in logs. |
 | `--image IMAGE` | The image named in the dry-run pods, for clusters that only accept certain registries. It is never downloaded. |
+| `--label KEY=VALUE` | Put this label on the test pods and on their temporary namespaces, for clusters that demand one. Repeat it for several. |
 | `--canary-image IMAGE` | The image the canary pods run. It needs `sh`, `nc`, `find` and `cat`. |
 | `--canary-namespace NAME` | Run the canary pods in this existing namespace instead of a temporary one. Only those pods are removed from it. |
 
 Two more commands: `clusterproof show FILE` prints a saved report, and `clusterproof schema` prints a machine-readable description of the report format.
+
+## How long it takes, and how to stop it
+
+Without `--canaries`, a few seconds: 2 seconds for 22 namespaces and 6 seconds for 102 in our lab. ClusterProof asks some thousand short questions, so a cluster that is far away or busy takes longer, up to a minute or so. With `--canaries` it is usually less than half a minute, and up to two minutes if a node or an alert destination does not answer.
+
+You can press Ctrl+C at any time. ClusterProof removes what it created, which takes a few seconds, and ends without a report. The same happens when you close the terminal or when a CI job is cancelled. If it could not remove something, the last lines say what, with the commands to do it yourself.
+
+**In a script of your own,** start it as `exec clusterproof check …` if it is the last command. Many CI systems tell only the shell that a job was cancelled, and a shell does not pass that on. With `exec`, ClusterProof takes the shell's place and hears it.
 
 ## Run it without admin rights
 
@@ -120,7 +131,8 @@ clusterproof check --output report.json --exit-code 1
 |---|---|
 | 0 | The checks ran. |
 | the number you gave to `--exit-code` | The checks ran and at least one failed, or with `--baseline`, something got worse. |
-| 2 | The checks could not run: no connection, an unknown context, or a mistake in the command. Or a chat warning got lost. |
+| 2 | The checks could not run: no connection, an unknown context, or a mistake in the command. Or the report or a chat warning got lost. |
+| more than 128 | The run was stopped, by Ctrl+C (130) for example. There is no report. |
 
 *Inconclusive* results do not fail the pipeline, so look at them too. The report describes your weak spots: do not publish it as a public build artifact.
 
@@ -169,14 +181,18 @@ Each result:
 
 | Message | What it means | What to do |
 |---|---|---|
-| `there is no context '…' in the kubeconfig` | The name is misspelled, or it is in another file. | `kubectl config get-contexts`, or add `--kubeconfig`. |
-| `the API server did not answer` | The cluster is off or unreachable. | Try `kubectl get nodes`. |
-| `there is no namespace` | The name is misspelled, or this is the wrong cluster. Nothing was tested. | Look at `kubectl get namespaces`. |
+| `there is no context '…'` | The name is misspelled, or it is in another file. | `kubectl config get-contexts`, or add `--kubeconfig`. |
+| `nothing listens at …` | The cluster is off, or it has a new address. | Start it, or get its kubeconfig again. Try `kubectl get nodes`. |
+| `nothing at … reacted` | Something on the way swallows the connection. | Switch on the VPN, or ask whoever runs the firewall. |
+| `the cluster does not know you` | The login is missing, wrong or expired. | Log in again, until `kubectl get namespaces` works. |
+| `the API server did not answer within … seconds` | If it happens only for the dangerous pods, a policy engine hangs. | Look at the pods of Kyverno, or whichever engine you use. |
+| `there is no namespace '…'` | The name is misspelled, or this is the wrong cluster. Nothing was tested. | Look at `kubectl get namespaces`. |
 | `this account may not list namespaces` | Your account has limited rights. | Name the namespaces: `-n shop -n web`. |
-| `Even the safe twin was refused` | Something refuses harmless pods too, so the test proves nothing. The reason follows. | A full quota: test another namespace. An image rule: use `--image` with an image your cluster accepts. |
-| `This account may not ask what other accounts can do` | Your account may not create `subjectaccessreviews`. | Use an account that may, or accept *inconclusive* for this check. |
+| `Even the safe twin was refused` | Something refuses harmless pods too, so the test proves nothing. The reason follows. | A full quota: test another namespace. A rule about images: use `--image` with an image your cluster accepts. A rule about labels: use `--label`. |
+| `this account may not ask what other accounts can do` | Your account may not create `subjectaccessreviews`. | Use an account that may, or accept *inconclusive* for this check. |
 | `The API server says yes even to an unknown user` | Access control seems to be switched off. | Check that the cluster runs with RBAC. This is serious. |
 | `The test pod did not run on this node: ErrImagePull` | The node cannot download the canary image. | Use `--canary-image` with an image the node can reach. |
+| `Could not remove everything from the cluster` | The connection broke, or your account may create but not delete. | Run the commands that follow the message. |
 | `The warning could not be sent` | The chat did not accept the message. The reason follows, without the address. | Create the webhook again in your chat program. |
 | `Falcosidekick's counts could not be read` | Your account may not read web pages of Falcosidekick's pods, or a firewall keeps the API server away from their port 2801. | Allow it, or accept *inconclusive* for this check. |
 | `No Falco pod anywhere logged a test attack` | Falco is blind everywhere, or it does not write alerts to its log. | Check that `stdout_output` is enabled in Falco's settings. |

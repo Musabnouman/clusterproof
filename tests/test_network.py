@@ -4,9 +4,9 @@ import re
 
 import pytest
 
+from clusterproof.answers import Node, Reply
 from clusterproof.checks import camp, network
 from clusterproof.checks.network import BLOCKED, CHECKS, FREE, Observation, interpret, last_round
-from clusterproof.cluster import Node, Reply
 from clusterproof.model import Verdict
 
 ALL_OPEN = {**FREE, "8082": "open"}
@@ -34,7 +34,8 @@ def test_only_complete_rounds_are_read() -> None:
         ({}, Verdict.PROVEN, "was blocked"),
         ({"during": FREE}, Verdict.FAILED, "still gets through"),
         ({"during": ALL_CLOSED}, Verdict.INCONCLUSIVE, "stopped working too"),
-        ({"during": None}, Verdict.INCONCLUSIVE, "stopped working too"),
+        ({"before": None}, Verdict.INCONCLUSIVE, "could not be read"),
+        ({"during": None}, Verdict.INCONCLUSIVE, "could not be read"),
         ({"before": ALL_CLOSED}, Verdict.INCONCLUSIVE, "even without the test policy"),
         ({"before": ALL_OPEN, "during": ALL_OPEN}, Verdict.INCONCLUSIVE, "even without"),
         ({"problem": "A test pod was refused: quota"}, Verdict.INCONCLUSIVE, "quota"),
@@ -95,7 +96,7 @@ class FakeCluster:
         return Reply(allowed=True, status=201)
 
     def delete_network_policy(self, namespace: str, name: str) -> None:
-        del self.policies[name]
+        self.policies.pop(name, None)
 
     def pod_log(self, namespace: str, pod: str, container: str, since: int) -> str:
         if self.crash:

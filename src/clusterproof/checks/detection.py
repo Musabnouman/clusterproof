@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from clusterproof.answers import full_stop
 from clusterproof.checks.camp import IMAGE, Camp, Refused, camp, problem, tiny_pod
 from clusterproof.model import CheckResult, Control, Evidence, Fix, PositiveControl, Verdict
 
@@ -27,6 +28,7 @@ TITLE = "Falco notices test attacks"
 SELECTOR = "app.kubernetes.io/name=falco"  # the label Falco's Helm chart puts on its pods
 RUN_LIMIT = 90  # seconds for all canary pods to finish, including pulling the image
 LISTEN = 20  # seconds to keep reading Falco's logs after the last canary finished
+UNREADABLE = 5  # seconds until logs that cannot be read are given up
 
 # Each command carries its tag as an argument, so the tag appears in Falco's alert.
 ATTACKS = {
@@ -107,14 +109,14 @@ def interpret(seen: Observation) -> CheckResult:
     if seen.problem:
         return result(
             Verdict.INCONCLUSIVE,
-            f"The test pod did not run on this node: {seen.problem}.",
+            f"The test pod did not run on this node: {full_stop(seen.problem)}",
             "The test pod ran on this node",
             False,
         )
     if seen.falco_down:
         return result(
             Verdict.FAILED,
-            f"Falco's pod on this node is not working: {seen.falco_down}.",
+            f"Falco's pod on this node is not working: {full_stop(seen.falco_down)}",
             "The test pod ran on this node, so the node itself works",
             True,
             fix=Fix(
@@ -129,7 +131,8 @@ def interpret(seen: Observation) -> CheckResult:
     if not seen.log_readable:
         return result(
             Verdict.INCONCLUSIVE,
-            "This account may not read Falco's log, so its alerts cannot be checked.",
+            "Falco's log on this node could not be read, so its alerts cannot be checked. That "
+            "needs the right 'get pods/log' in Falco's namespace.",
             "Falco's log on this node can be read",
             False,
         )
@@ -265,7 +268,12 @@ def without_nodes(verdict: Verdict, reason: str) -> CheckResult:
     )
 
 
-def check(cluster: Cluster, image: str = IMAGE, namespace: str | None = None) -> list[CheckResult]:
+def check(
+    cluster: Cluster,
+    image: str = IMAGE,
+    namespace: str | None = None,
+    labels: dict[str, str] | None = None,
+) -> list[CheckResult]:
     """Run one canary per node, read every Falco's log, clean up, and judge each node.
 
     The canaries run in a temporary namespace, or in `namespace` if one is given. That one must
@@ -276,7 +284,7 @@ def check(cluster: Cluster, image: str = IMAGE, namespace: str | None = None) ->
         reason = f"No Falco pods found (looked for the label {SELECTOR})."
         return [without_nodes(Verdict.SKIPPED, reason)]
     try:
-        with camp(cluster, namespace) as home:
+        with camp(cluster, namespace, labels) as home:
             return [interpret(seen) for seen in _observe(home, falco, image)]
     except Refused as error:
         return [without_nodes(Verdict.INCONCLUSIVE, str(error))]
@@ -328,7 +336,7 @@ def _listen(
     cluster: Cluster, falco: dict[str, dict], tags: dict[str, str], started: float
 ) -> dict[str, str | None]:
     """Each Falco pod's log since the run began, once it holds its own node's test attacks."""
-    deadline = time.monotonic() + LISTEN
+    begun = time.monotonic()
     while True:
         since = int(time.monotonic() - started) + 5
         logs = {
@@ -338,11 +346,13 @@ def _listen(
             for node, pod in falco.items()
         }
         complete = all(
-            log is None or all(f"{tags[node]}-{name}" in log for name in ATTACKS)
+            log is not None and all(f"{tags[node]}-{name}" in log for name in ATTACKS)
             for node, log in logs.items()
             if node in tags
         )
-        if complete or time.monotonic() > deadline:
+        # None at all: probably we may not. A single one: its node may answer again in a moment.
+        patience = LISTEN if any(log is not None for log in logs.values()) else UNREADABLE
+        if complete or time.monotonic() > begun + patience:
             return logs
         time.sleep(1)
 

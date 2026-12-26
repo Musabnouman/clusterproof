@@ -61,8 +61,8 @@ def _where(scopes: list[str]) -> str:
     """'namespace/shop', or '3 namespaces: pay, shop, web' for results that are otherwise alike."""
     if len(scopes) < 2:
         return "".join(scopes)
-    kinds, names = zip(*(scope.split("/", 1) for scope in scopes), strict=True)
-    if len(set(kinds)) > 1:
+    kinds, slashes, names = zip(*(scope.partition("/") for scope in scopes), strict=True)
+    if len(set(kinds)) > 1 or not all(slashes):
         return ", ".join(scopes)
     more = f" and {len(names) - NAMES_SHOWN} more" if len(names) > NAMES_SHOWN else ""
     return f"{len(names)} {kinds[0]}s: {', '.join(names[:NAMES_SHOWN])}{more}"

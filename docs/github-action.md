@@ -38,12 +38,14 @@ For the strictest setup, replace `v0.1.0` by the commit it stands for, as in the
 | `baseline` | An earlier report, for example a file in your repository. Then only what got worse fails the step. See [Accept what is normal](usage.md#accept-what-is-normal). |
 | `fail` | `"false"` only reports, and never fails because of a result. |
 | `kubeconfig`, `context` | Which cluster to test. Without them: the one that `kubectl` uses in this job. |
+| `options` | More [options of `check`](usage.md#options-of-check), separated by spaces, for example `--label team=web`. |
 
 The action has one output, `report`: the path of the [JSON report](usage.md#the-json-report). To use it in a later step, give this step an `id`, for example `id: clusterproof`, and write `${{ steps.clusterproof.outputs.report }}`.
 
 ## Good to know
 
 - **A check without an answer does not fail the step,** but shows up as a warning on the run's page. Look at it: the protection was not tested.
+- **You can cancel the run.** ClusterProof then removes its test pods first, which takes a few seconds.
 - **It needs Python 3.12 or newer.** GitHub's `ubuntu-latest` has it. On other machines, add `actions/setup-python` first.
 - **It runs on Linux and macOS machines.** kind needs Docker, so in practice that means Linux.
 - **Network policies are only as real as the network plugin.** kind's own plugin enforces them. If your real cluster uses another one, install that one in the throwaway cluster too, or the result says nothing about yours.

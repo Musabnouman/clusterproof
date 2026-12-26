@@ -87,7 +87,8 @@ def test_the_messages_in_the_help_table_are_the_real_ones() -> None:
     messages = re.findall(r"^\| `([^`]+)` \|", table, re.M)
     assert len(messages) >= 8
     for message in messages:
-        assert re.split(r" '…'|: ErrImagePull", message)[0] in code, message
+        for part in re.split(r"'?…'?|: ErrImagePull", message):
+            assert part in code, message
 
 
 def test_the_example_report_shows_what_the_readme_says() -> None:

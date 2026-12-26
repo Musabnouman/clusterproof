@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from clusterproof.checks.admission import DANGERS, Danger, interpret, pod, who_refused
-from clusterproof.cluster import Reply, parse_warnings
+from clusterproof.answers import ClusterError, Reply
+from clusterproof.checks.admission import DANGERS, Danger, check, interpret, pod, who_refused
+from clusterproof.cluster import parse_warnings
 from clusterproof.model import Verdict
 
 PRIVILEGED = DANGERS[0]
@@ -133,3 +134,40 @@ def test_warning_headers_are_split_and_unescaped() -> None:
         "second",
     )
     assert parse_warnings(None) == ()
+
+
+@pytest.mark.parametrize("danger", DANGERS, ids=lambda danger: danger.check_id)
+def test_a_pod_that_a_policy_repairs_is_not_called_dangerous(danger: Danger) -> None:
+    twin = Reply(True, 201, made=pod())
+    # The answer to a dry run holds the pod as it would be created.
+    repaired = interpret("shop", danger, Reply(True, 201, made=pod()), twin)
+    assert repaired.verdict is Verdict.PROVEN
+    assert "taken the dangerous setting out" in repaired.reason
+    untouched = interpret("shop", danger, Reply(True, 201, made=pod(danger)), twin)
+    assert untouched.verdict is Verdict.FAILED
+
+
+class HangingWebhook:
+    """Answers the first two questions, and then no more."""
+
+    asked = 0
+
+    def dry_run_pod(self, namespace: str, manifest: dict) -> Reply:
+        self.asked += 1
+        if self.asked > 2:
+            raise ClusterError("the API server did not answer within 30 seconds")
+        return Reply(True, 201, made=manifest)
+
+
+def test_a_question_without_an_answer_proves_nothing_and_is_the_last_one() -> None:
+    cluster = HangingWebhook()
+    results = check(cluster, "shop")
+    assert [r.check_id for r in results] == [danger.check_id for danger in DANGERS]
+    assert [r.verdict for r in results] == [Verdict.FAILED] + [Verdict.INCONCLUSIVE] * 4
+    assert results[1].reason == "The API server did not answer within 30 seconds."
+    assert cluster.asked == 3
+
+
+def test_extra_labels_never_replace_our_own() -> None:
+    labels = pod(labels={"team": "web", "app.kubernetes.io/managed-by": "me"})["metadata"]["labels"]
+    assert labels == {"team": "web", "app.kubernetes.io/managed-by": "clusterproof"}

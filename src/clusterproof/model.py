@@ -1,8 +1,8 @@
 """The result format: what ClusterProof records about every check.
 
-Every run is saved as JSON in these shapes, and other programs read it (the planned web
-dashboard, CI systems). That makes this file a public contract: adding a field is fine,
-but renaming or removing one needs a new SCHEMA_VERSION.
+Every run can be saved as JSON in these shapes, and other programs read it: CI systems, or the next
+run with --baseline. That makes this file a public contract: adding a field is fine, but renaming or
+removing one needs a new SCHEMA_VERSION.
 """
 
 from enum import StrEnum
@@ -74,7 +74,8 @@ class CheckResult(BaseModel):
     positive_control: PositiveControl | None = None
     evidence: list[Evidence] = Field(default_factory=list)
     latency_ms: float | None = Field(
-        default=None, description="From trigger to observed reaction, on ClusterProof's own clock."
+        default=None,
+        description="From the test attack to Falco's alert, both by the clock of that node.",
     )
     fix: Fix | None = None
 

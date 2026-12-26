@@ -3,7 +3,8 @@
 import pytest
 
 from clusterproof import cluster
-from clusterproof.cluster import Cluster, ClusterError
+from clusterproof.answers import ClusterError
+from clusterproof.cluster import Cluster
 
 KUBECONFIG = """apiVersion: v1
 kind: Config
@@ -56,7 +57,7 @@ def test_namespaces_that_are_being_deleted_are_told_apart(monkeypatch) -> None:
     # A run that starts right after another one sees the first one's own namespace disappear.
     leaving = {"name": "clusterproof-6d78cbd3", "deletionTimestamp": "2026-12-24T12:57:11Z"}
     answer = {"items": [{"metadata": {"name": "shop"}}, {"metadata": leaving}]}
-    monkeypatch.setattr(Cluster, "_request", lambda self, method, path: (200, None, answer))
+    monkeypatch.setattr(Cluster, "_request", lambda self, *asked: (200, None, answer))
     assert Cluster(None, "prod").namespaces() == (["shop"], ["clusterproof-6d78cbd3"])
 
 

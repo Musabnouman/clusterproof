@@ -1,8 +1,13 @@
 """Network policies on a healthy network plugin, and on one that is frozen on a single node."""
 
+import subprocess
+import sys
+import time
+from signal import SIGINT
+
 import pytest
 
-from .conftest import check, kubectl, run
+from .conftest import CONTEXT, KUBECONFIG, check, kubectl, run
 
 NODES = ("control-plane", "worker", "worker2")
 WAYS = ("ingress", "egress")
@@ -23,6 +28,28 @@ def signal(which: str) -> None:
     """Freeze (STOP) or thaw (CONT) the network plugin on the node 'worker'."""
     command = f"pgrep -x kindnetd | xargs -r kill -{which}"
     assert run("docker", "exec", "clusterproof-lab-worker", "sh", "-c", command).returncode == 0
+
+
+def test_ctrl_c_in_the_middle_leaves_nothing_behind() -> None:
+    def ours() -> str:
+        label = "app.kubernetes.io/managed-by=clusterproof"
+        return kubectl("get", "namespaces", "--selector", label, "--output", "name")
+
+    def wait_until(done, seconds: float) -> None:
+        deadline = time.monotonic() + seconds
+        while not done():
+            assert time.monotonic() < deadline
+            time.sleep(0.2)
+
+    wait_until(lambda: not ours(), 60)  # those of earlier tests are still being deleted
+    command = [sys.executable, "-m", "clusterproof", "check", "--canaries"]
+    process = subprocess.Popen([*command, "--kubeconfig", KUBECONFIG, "--context", CONTEXT])
+    wait_until(ours, 60)
+    for _ in range(3):  # people are impatient
+        process.send_signal(SIGINT)
+        time.sleep(0.2)
+    assert process.wait(timeout=30) == 128 + SIGINT
+    wait_until(lambda: not ours(), 60)
 
 
 @pytest.fixture

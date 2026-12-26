@@ -1,8 +1,8 @@
 """Talking to a Kubernetes cluster.
 
 By default pods are only sent as dry runs: the API server puts them through every admission control
-and answers as usual, but stores nothing. Only the detection check creates real pods, in a temporary
-namespace of its own, and only when asked to.
+and answers as usual, but stores nothing. Only the checks behind --canaries create real pods, in a
+temporary namespace of their own.
 
 Requests go through the official client's low-level interface, which handles every kubeconfig login
 method (including cloud plugins). Its typed API module takes several seconds to load, and the few
@@ -12,45 +12,33 @@ requests here do not need it.
 import json
 import os
 import re
-from dataclasses import dataclass
+import threading
+import time
+from ipaddress import ip_address
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
+from urllib.request import getproxies
 
 from kubernetes import config
 from kubernetes.client.api_client import ApiClient
 from kubernetes.client.configuration import Configuration
+from kubernetes.client.exceptions import ApiException
 from kubernetes.config import kube_config
-from urllib3.exceptions import HTTPError
+from urllib3.exceptions import (
+    ConnectTimeoutError,
+    HTTPError,
+    NameResolutionError,
+    NewConnectionError,
+    ProxyError,
+    ReadTimeoutError,
+)
 
-TIMEOUT = 30  # seconds per request; a policy webhook may take up to 10 on its own
+from clusterproof.answers import ClusterError, Node, NotAllowed, Reply, Review, Stopped
 
-
-class ClusterError(Exception):
-    """The cluster could not be reached or read; the message says why in plain words."""
-
-
-@dataclass(frozen=True)
-class Reply:
-    """The API server's answer to a request to create something."""
-
-    allowed: bool
-    status: int  # the HTTP status; not enough on its own (see checks/admission.py)
-    message: str = ""  # why it was refused
-    warnings: tuple[str, ...] = ()  # sent along with an allowed request
-
-
-@dataclass(frozen=True)
-class Review:
-    """The API server's answer to "may this user do that?"."""
-
-    allowed: bool
-    reason: str = ""  # names the grant behind a yes
-
-
-@dataclass(frozen=True)
-class Node:
-    name: str
-    taints: tuple[str, ...]  # "reserved" signs, such as dedicated=gpu:NoSchedule
+CONNECT = 10  # seconds to reach the API server
+ANSWER = 30  # seconds for its answer; a policy webhook may take 10 on its own, or more if told so
+BUSY = (429, 502, 503, 504)  # it is overloaded, or restarting
+PAUSES = (1, 2, 4)  # seconds before asking again
 
 
 def parse_warnings(header: str | None) -> tuple[str, ...]:
@@ -68,30 +56,96 @@ def _kubeconfig_exists() -> bool:
     return any(Path(file).expanduser().is_file() for file in files if file)
 
 
+def _on_this_machine(address: str) -> bool:
+    host = urlsplit(address).hostname or ""
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
+def _settings(kubeconfig: Path | None, context: str | None) -> tuple[Configuration, str]:
+    """Where the cluster is and how to log in, and the name under which the user knows it."""
+    own = Configuration()
+    own.retries = False  # _send decides what is worth repeating
+    named = kubeconfig or context
+    if not named and not _kubeconfig_exists():
+        if not _in_a_pod():
+            raise ClusterError(
+                f"there is no kubeconfig at {kube_config.KUBE_CONFIG_DEFAULT_LOCATION}; "
+                "name one with --kubeconfig"
+            )
+        try:
+            config.load_incluster_config(client_configuration=own)
+        except config.ConfigException as error:
+            raise ClusterError(
+                "this pod has no account token, see automountServiceAccountToken "
+                f"({str(error).rstrip('.')})"
+            ) from error
+        return own, own.host
+
+    file = str(kubeconfig) if kubeconfig else None
+    try:
+        name = context or config.list_kube_config_contexts(config_file=file)[1]["name"]
+        config.load_kube_config(config_file=file, context=name, client_configuration=own)
+    except Exception as error:  # a damaged file can break the library in many ways
+        text = str(error).rstrip(".")
+        if re.search(r"object with name .* in .*contexts list|key current-context", text):
+            missing = f"there is no context '{context}' in" if context else "no current context in"
+            raise ClusterError(
+                f"{missing} the kubeconfig; choose one with --context, and list them with "
+                "'kubectl config get-contexts'"
+            ) from error
+        if isinstance(error, UnicodeError) or "special characters are not allowed" in text:
+            text += "; if PowerShell wrote it with >, use '| Out-File -Encoding ascii' instead"
+        raise ClusterError(f"the kubeconfig could not be used: {text}") from error
+    # Like kubectl, reach a cluster on this machine without the proxy that HTTPS_PROXY names. One
+    # that the kubeconfig itself names stays.
+    if _on_this_machine(own.host) and own.proxy in getproxies().values():
+        own.proxy = None
+    return own, name
+
+
 class Cluster:
     """One connection, with only the calls the checks need."""
 
     def __init__(self, api: ApiClient, context: str) -> None:
         self.context = context
+        self.left_behind: set[str] = set()  # what we created and could not remove again
         self._api = api
+        self._reached = False
+        self._stopped = threading.Event()
 
     @classmethod
     def connect(cls, kubeconfig: Path | None = None, context: str | None = None) -> "Cluster":
         """Use the given context, or the kubeconfig's current one, like kubectl does. In a pod
         without a kubeconfig, use the pod's own account."""
-        if not (kubeconfig or context or _kubeconfig_exists()) and _in_a_pod():
-            own = Configuration()
-            config.load_incluster_config(client_configuration=own)
-            return cls(ApiClient(own), own.host)
-        file = str(kubeconfig) if kubeconfig else None
-        try:
-            contexts, active = config.list_kube_config_contexts(config_file=file)
-            name = context or active["name"]
-            if name not in {c["name"] for c in contexts}:
-                raise ClusterError(f"there is no context '{name}' in the kubeconfig")
-            return cls(config.new_client_from_config(config_file=file, context=name), name)
-        except config.ConfigException as error:
-            raise ClusterError(f"the kubeconfig could not be used: {error}") from error
+        settings, name = _settings(kubeconfig, context)
+        return cls(ApiClient(settings), name)
+
+    def stop(self) -> None:
+        """Let no thread ask anything more. Only removing what we created is still possible."""
+        self._stopped.set()
+
+    def _why(self, error: Exception) -> str:
+        """Why there is no answer, in words that help to find the mistake."""
+        address = self._api.configuration.host
+        if isinstance(error, ApiException):  # the library's way to report a failed TLS handshake
+            return f"no safe connection to {address} is possible: {error.reason}"
+        if isinstance(error, ProxyError):
+            return f"the proxy did not connect us to {address}; see HTTPS_PROXY and NO_PROXY"
+        if isinstance(error, NameResolutionError):
+            return f"the name in {address} is unknown here; is the address right, and the VPN on?"
+        if isinstance(error, NewConnectionError):
+            return f"nothing listens at {address}; is the cluster running?"
+        if isinstance(error, ConnectTimeoutError):
+            return f"nothing at {address} reacted; is a firewall in the way, or the VPN off?"
+        if isinstance(error, ReadTimeoutError):
+            return (
+                f"the API server did not answer within {ANSWER} seconds; if that happens only for "
+                "new pods, a policy engine hangs"
+            )
+        return f"the connection to the API server broke ({type(error).__name__})"
 
     def _send(
         self,
@@ -99,16 +153,36 @@ class Cluster:
         path: str,
         query: tuple[tuple[str, str], ...] = (),
         body: dict | None = None,
+        repeat: bool = True,
     ) -> tuple[int, str | None, bytes]:
-        """Send one request. Returns (HTTP status, Warning header, raw answer)."""
+        """Send one request. Returns (HTTP status, Warning header, raw answer).
+
+        In a big cluster the API server is overloaded now and then, and connections break. So a
+        request is repeated a few times before it counts as unanswered.
+        """
         request = self._api.param_serialize(
             method, path, query_params=list(query), body=body, auth_settings=["BearerToken"]
         )
-        try:
-            response = self._api.call_api(*request, _request_timeout=TIMEOUT)
-            return response.status, response.headers.get("Warning"), response.read() or b""
-        except HTTPError as error:
-            raise ClusterError(f"the API server did not answer ({type(error).__name__})") from error
+        for pause in (*PAUSES, None) if repeat else (None,):
+            if self._stopped.is_set() and method != "DELETE":
+                raise Stopped
+            try:
+                response = self._api.call_api(*request, _request_timeout=(CONNECT, ANSWER))
+                raw = response.read() or b""
+            except (HTTPError, ApiException) as error:
+                # If not even the first request arrives, the address is wrong or the cluster is
+                # off. Say so at once. And whoever let us wait that long will do it again.
+                if pause is None or not self._reached or isinstance(error, ReadTimeoutError):
+                    raise ClusterError(self._why(error)) from error
+            else:
+                self._reached = True
+                if pause is None or response.status not in BUSY:
+                    return response.status, response.headers.get("Warning"), raw
+            if method == "DELETE":
+                time.sleep(pause)  # also after a stop: cleaning up gets the full patience
+            else:
+                self._stopped.wait(pause)
+        raise AssertionError("the last try always returns or raises")
 
     def _request(
         self,
@@ -120,24 +194,48 @@ class Cluster:
         """Like _send, for the usual case of a JSON answer."""
         status, warning, raw = self._send(method, path, query, body)
         try:
-            return status, warning, json.loads(raw or b"{}")
-        except ValueError as error:
-            raise ClusterError("the API server's answer was not JSON") from error
+            answer = json.loads(raw or b"{}")
+        except ValueError:
+            answer = None
+        if not isinstance(answer, dict):
+            raise ClusterError(
+                f"the answer from {self._api.configuration.host} is not one of a Kubernetes API "
+                "server; is a proxy or a login page in between?"
+            )
+        stranger = 'User "system:anonymous"' in str(answer.get("message", ""))
+        if status == 401 or (status == 403 and stranger):
+            raise ClusterError(
+                "the cluster does not know you: the login is missing, wrong or expired. Log in "
+                "again until 'kubectl get namespaces' works"
+            )
+        return status, warning, answer
 
     def _create(self, path: str, manifest: dict, dry_run: bool) -> Reply:
         query = (("dryRun", "All"),) if dry_run else ()
         status, warning, answer = self._request("POST", path, query, manifest)
-        if 200 <= status < 300:
-            return Reply(allowed=True, status=status, warnings=parse_warnings(warning))
-        return Reply(allowed=False, status=status, message=answer.get("message", f"HTTP {status}"))
+        # Real names are random. If one exists already, an earlier try worked and its answer got
+        # lost on the way.
+        if status == 409 and answer.get("reason") == "AlreadyExists" and not dry_run:
+            return Reply(True, status)
+        if not 200 <= status < 300:
+            return Reply(False, status, message=answer.get("message", f"HTTP {status}"))
+        if not {"metadata", "spec"} <= answer.keys():
+            raise ClusterError("the API server said yes, but not what it would create")
+        return Reply(True, status, warnings=parse_warnings(warning), made=answer)
 
-    def version(self) -> str:
+    def _list(self, path: str, what: str, query: tuple[tuple[str, str], ...] = ()) -> list[dict]:
+        status, _, answer = self._request("GET", path, query)
+        if status == 200 and "items" in answer:
+            return answer["items"] or []
+        said = answer.get("message", f"HTTP {status}")
+        if status == 403:
+            raise NotAllowed(f"this account may not list {what} ({said})")
+        raise ClusterError(f"the API server could not list {what} ({said})")
+
+    def version(self) -> str | None:
+        """None when this account may not see it; the report simply leaves it out."""
         status, _, answer = self._request("GET", "/version")
-        if status != 200:
-            raise ClusterError(
-                f"the API server refused the request: {answer.get('message', status)}"
-            )
-        return answer["gitVersion"]
+        return answer.get("gitVersion") if status == 200 else None
 
     def node_count(self) -> int | None:
         """None when this account may not list nodes; the report simply leaves it out."""
@@ -149,65 +247,76 @@ class Cluster:
 
     def namespaces(self) -> tuple[list[str], list[str]]:
         """The ones to test, and the ones being deleted, where nothing can start any more."""
-        status, _, answer = self._request("GET", "/api/v1/namespaces")
-        if status != 200:
-            raise ClusterError(
+        try:
+            items = self._list("/api/v1/namespaces", "namespaces")
+        except NotAllowed as error:
+            raise NotAllowed(
                 "this account may not list namespaces; name the ones to test with --namespace"
-            )
+            ) from error
         staying, leaving = [], []
-        for item in answer["items"]:
+        for item in items:
             meta = item["metadata"]
             (leaving if "deletionTimestamp" in meta else staying).append(meta["name"])
         return sorted(staying), leaving
 
     def exists(self, namespace: str) -> bool:
         """For accounts that may not list namespaces. Raises ClusterError if it cannot be known."""
-        status, _, _ = self._request("GET", f"/api/v1/namespaces/{quote(namespace, safe='')}")
-        if status not in (200, 404):
-            raise ClusterError(
+        path = f"/api/v1/namespaces/{quote(namespace, safe='')}"
+        status, _, answer = self._request("GET", path)
+        if status == 403:
+            raise NotAllowed(
                 f"this account may not see whether the namespace '{namespace}' exists; "
                 "it needs the right to get or list namespaces"
             )
+        if status not in (200, 404):
+            said = answer.get("message", f"HTTP {status}")
+            raise ClusterError(f"the API server could not look up '{namespace}' ({said})")
         return status == 200
 
     def dry_run_pod(self, namespace: str, manifest: dict) -> Reply:
         """Ask the API server to create this pod without storing it."""
         return self._create(f"/api/v1/namespaces/{namespace}/pods", manifest, dry_run=True)
 
-    def review(
-        self,
-        user: str,
-        groups: tuple[str, ...],
-        verb: str,
-        resource: str,
-        namespace: str,
-        subresource: str = "",
-        api_group: str = "",
-    ) -> Review | None:
-        """May this user do this? None when our own account may not ask about others."""
-        what = {"verb": verb, "group": api_group, "resource": resource, "subresource": subresource}
-        spec = {
-            "user": user,
-            "groups": list(groups),
-            "resourceAttributes": {**what, "namespace": namespace},
+    def review(self, user: str, groups: tuple[str, ...], right: str, namespace: str) -> Review:
+        """May this user do this? The right is written like "create deployments.apps" or
+        "create pods/exec"."""
+        verb, _, what = right.partition(" ")
+        what, _, subresource = what.partition("/")
+        resource, _, api_group = what.partition(".")
+        asked = {
+            "verb": verb,
+            "group": api_group,
+            "resource": resource,
+            "subresource": subresource,
+            "namespace": namespace,
         }
         body = {
             "apiVersion": "authorization.k8s.io/v1",
             "kind": "SubjectAccessReview",
-            "spec": spec,
+            "spec": {"user": user, "groups": list(groups), "resourceAttributes": asked},
         }
         path = "/apis/authorization.k8s.io/v1/subjectaccessreviews"
         status, _, answer = self._request("POST", path, body=body)
-        if not 200 <= status < 300:
-            return None
-        return Review(answer["status"]["allowed"], answer["status"].get("reason", ""))
+        if status == 403:
+            raise NotAllowed(
+                "this account may not ask what other accounts can do "
+                "(it needs to create subjectaccessreviews)"
+            )
+        said = answer.get("status")
+        if not 200 <= status < 300 or not isinstance(said, dict) or "allowed" not in said:
+            why = answer.get("message", f"HTTP {status}")
+            raise ClusterError(f"the API server could not say whether an account may do it ({why})")
+        # An authorizer that broke down says no as well, but adds that it could not tell.
+        if not said["allowed"] and said.get("evaluationError"):
+            raise ClusterError(
+                "the API server could not work out whether an account may do it "
+                f"({said['evaluationError']})"
+            )
+        return Review(said["allowed"], said.get("reason", ""))
 
     # The calls below are used only with --canaries, which runs real pods.
 
     def nodes(self) -> list[Node]:
-        status, _, answer = self._request("GET", "/api/v1/nodes")
-        if status != 200:
-            raise ClusterError("this account may not list nodes, which the detection check needs")
         return [
             Node(
                 name=item["metadata"]["name"],
@@ -216,40 +325,38 @@ class Cluster:
                     for t in item["spec"].get("taints") or []
                 ),
             )
-            for item in answer["items"]
+            for item in self._list("/api/v1/nodes", "nodes")
         ]
 
     def pods(self, selector: str = "", namespace: str | None = None) -> list[dict]:
         """Pods matching a label selector, in one namespace or everywhere."""
         path = f"/api/v1/namespaces/{namespace}/pods" if namespace else "/api/v1/pods"
-        status, _, answer = self._request("GET", path, (("labelSelector", selector),))
-        if status != 200:
-            raise ClusterError(f"this account may not list pods ({answer.get('message', status)})")
-        return answer["items"]
+        return self._list(path, "pods", (("labelSelector", selector),))
 
     def find_pods(self, selector: str, usually_in: str) -> list[dict]:
         """Pods matching a selector everywhere or, if this account may not look everywhere, in the
         namespace where they usually live."""
         try:
             return self.pods(selector)
-        except ClusterError:
+        except NotAllowed:
             return self.pods(selector, namespace=usually_in)
 
     def deployment_exists(self, selector: str, usually_in: str) -> bool:
         """False also when this account may not look."""
         query = (("labelSelector", selector),)
         for path in ("deployments", f"namespaces/{usually_in}/deployments"):
-            status, _, answer = self._request("GET", f"/apis/apps/v1/{path}", query)
-            if status == 200:
-                return bool(answer["items"])
+            try:
+                return bool(self._list(f"/apis/apps/v1/{path}", "deployments", query))
+            except NotAllowed:
+                continue
         return False
 
     def pod_get(self, namespace: str, pod: str, port: int, path: str) -> str | None:
         """A page that a pod serves, fetched through the API server; None unless it answers 200."""
         url = f"/api/v1/namespaces/{namespace}/pods/{pod}:{port}/proxy{path}"
-        try:
-            status, _, raw = self._send("GET", url)
-        except ClusterError:  # the API server waited for the pod in vain, as behind a firewall
+        try:  # not repeated: a "busy" would come from the pod, or from a firewall on the way to it
+            status, _, raw = self._send("GET", url, repeat=False)
+        except ClusterError:
             return None
         return raw.decode("utf-8", errors="replace") if status == 200 else None
 
@@ -260,9 +367,6 @@ class Cluster:
             "metadata": {"name": name, "labels": labels},
         }
         return self._create("/api/v1/namespaces", body, dry_run=False)
-
-    def delete_namespace(self, name: str) -> None:
-        self._request("DELETE", f"/api/v1/namespaces/{name}")
 
     def create_pod(self, namespace: str, manifest: dict) -> Reply:
         """Really create this pod."""
@@ -278,15 +382,30 @@ class Cluster:
         path = f"/apis/networking.k8s.io/v1/namespaces/{namespace}/networkpolicies"
         return self._create(path, body, dry_run=False)
 
+    def delete_namespace(self, name: str) -> None:
+        self._delete(f"/api/v1/namespaces/{name}", f"namespace {name}")
+
     def delete_network_policy(self, namespace: str, name: str) -> None:
         path = f"/apis/networking.k8s.io/v1/namespaces/{namespace}/networkpolicies/{name}"
-        self._request("DELETE", path)
+        self._delete(path, f"networkpolicy {name} --namespace {namespace}")
 
     def delete_pod(self, namespace: str, name: str) -> None:
-        self._request("DELETE", f"/api/v1/namespaces/{namespace}/pods/{name}")
+        path = f"/api/v1/namespaces/{namespace}/pods/{name}"
+        self._delete(path, f"pod {name} --namespace {namespace}")
+
+    def _delete(self, path: str, what: str) -> None:
+        """Remove something of ours. If that fails, the results still count, so it is only noted."""
+        try:
+            status, _, _ = self._request("DELETE", path)
+        except ClusterError:
+            status = 0
+        if 200 <= status < 300 or status == 404:
+            self.left_behind.discard(what)
+        else:
+            self.left_behind.add(what)
 
     def pod_log(self, namespace: str, pod: str, container: str, since: int) -> str | None:
-        """The container's log of the last `since` seconds, or None if it may not be read.
+        """The container's log of the last `since` seconds, or None if it cannot be read.
 
         Every line starts with the time at which the node received it.
         """
@@ -303,5 +422,8 @@ class Cluster:
     def _log(self, namespace: str, pod: str, container: str, part: tuple[str, str]) -> str | None:
         path = f"/api/v1/namespaces/{namespace}/pods/{pod}/log"
         query = (("container", container), ("timestamps", "true"), part)
-        status, _, raw = self._send("GET", path, query)
+        try:
+            status, _, raw = self._send("GET", path, query)
+        except ClusterError:  # the pod's node does not answer
+            return None
         return raw.decode("utf-8", errors="replace") if status == 200 else None

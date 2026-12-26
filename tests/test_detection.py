@@ -5,9 +5,10 @@ import re
 
 import pytest
 
+from clusterproof.answers import Node, NotAllowed, Reply
 from clusterproof.checks import camp, detection
 from clusterproof.checks.detection import ATTACKS, Observation, canary, interpret
-from clusterproof.cluster import Cluster, ClusterError, Node, Reply
+from clusterproof.cluster import Cluster
 from clusterproof.model import Verdict
 
 # A real alert line from Falco 0.45.2 with its default text output, recorded in the lab.
@@ -64,7 +65,7 @@ def seen(**changes) -> Observation:
         ({"alerts": {}}, Verdict.FAILED, "reported none"),
         ({"alerts": {}, "others_reported": False}, Verdict.INCONCLUSIVE, "stdout_output"),
         ({"quiet_alert": "line"}, Verdict.INCONCLUSIVE, "ordinary action"),
-        ({"log_readable": False}, Verdict.INCONCLUSIVE, "may not read"),
+        ({"log_readable": False}, Verdict.INCONCLUSIVE, "get pods/log"),
         ({"problem": "ErrImagePull (no such image)"}, Verdict.INCONCLUSIVE, "ErrImagePull"),
         ({"alerts": {"netcat": "line"}, "held_up": STUCK}, Verdict.FAILED, "1 of 3"),
         ({"alerts": {}, "held_up": STUCK}, Verdict.FAILED, "holds back every alert"),
@@ -281,6 +282,29 @@ def test_a_refused_canary_proves_nothing(monkeypatch) -> None:
         assert "quota" in result.reason
 
 
+def test_logs_that_may_not_be_read_are_given_up_soon(monkeypatch) -> None:
+    cluster = FakeCluster()
+    monkeypatch.setattr(cluster, "pod_log", lambda *args: None)
+    result = detection.check(cluster)[0]
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "get pods/log" in result.reason
+    assert detection.time.now < 10
+
+
+def test_extra_labels_reach_the_canaries_and_their_namespace(monkeypatch) -> None:
+    cluster, seen = FakeCluster(), []
+    create = cluster.create_namespace
+    monkeypatch.setattr(
+        cluster,
+        "create_namespace",
+        lambda name, labels: seen.append(labels) or create(name, labels),
+    )
+    detection.check(cluster, labels={"team": "web", "clusterproof/role": "mine"})
+    seen += [manifest["metadata"]["labels"] for manifest in cluster.created]
+    assert [labels["team"] for labels in seen] == ["web"] * 3
+    assert seen[1]["clusterproof/role"] == "canary"  # the checks need their own
+
+
 def test_in_a_given_namespace_only_the_canaries_are_removed(monkeypatch) -> None:
     cluster = FakeCluster()
 
@@ -301,7 +325,7 @@ def test_a_limited_account_still_finds_falco_in_its_usual_namespace(monkeypatch)
 
     def limited(selector: str = "", namespace: str | None = None) -> list[dict]:
         if namespace is None:
-            raise ClusterError("this account may not list pods")
+            raise NotAllowed("this account may not list pods")
         assert not selector or namespace == "falco"
         return everything(selector, namespace)
 

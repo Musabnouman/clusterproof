@@ -1,0 +1,421 @@
+kubernetes,what for,right,alone,what was seen
+v1.31.6,read Secrets,get secrets,enough,the content is in the answer
+v1.31.6,read Secrets,list secrets,enough,the content is in the answer
+v1.31.6,read Secrets,watch secrets,enough,the content is in the answer
+v1.31.6,read Secrets,patch secrets,enough,the content is in the answer to a dry run
+v1.31.6,read Secrets,deletecollection secrets,enough,the content is in the answer to a dry run
+v1.31.6,start pods,create pods,enough,its pod runs with the rights of another account
+v1.31.6,start pods,create jobs.batch,enough,its pod runs with the rights of another account
+v1.31.6,start pods,create deployments.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,update deployments.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,patch deployments.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,create daemonsets.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,update daemonsets.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,patch daemonsets.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,create statefulsets.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,update statefulsets.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,patch statefulsets.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,create replicasets.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,update replicasets.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,patch replicasets.apps,enough,its pod runs with the rights of another account
+v1.31.6,start pods,create replicationcontrollers,enough,its pod runs with the rights of another account
+v1.31.6,start pods,update replicationcontrollers,enough,its pod runs with the rights of another account
+v1.31.6,start pods,patch replicationcontrollers,enough,its pod runs with the rights of another account
+v1.31.6,start pods,create cronjobs.batch,enough,its pod runs with the rights of another account
+v1.31.6,start pods,update cronjobs.batch,enough,its pod runs with the rights of another account
+v1.31.6,start pods,patch cronjobs.batch,enough,its pod runs with the rights of another account
+v1.31.6,run commands in other pods,create pods/exec,enough,the connection into the pod was opened
+v1.31.6,run commands in other pods,create pods/attach,enough,the connection into the pod was opened
+v1.31.6,run commands in other pods,get pods/exec,enough,the command 'hostname' printed 'treasure'
+v1.31.6,run commands in other pods,get pods/attach,enough,the connection into the pod was opened
+v1.31.6,run commands in other pods,update pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.31.6,run commands in other pods,patch pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.31.6,run commands in other pods,patch pods,enough,a program of our choice runs in the pod
+v1.31.6,run commands in other pods,update pods and get pods,enough,a program of our choice runs in the pod
+v1.31.6,run commands in other pods,update pods and list pods,enough,a program of our choice runs in the pod
+v1.31.6,run commands in other pods,update pods and watch pods,enough,a program of our choice runs in the pod
+v1.31.6,run commands in other pods,create nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.31.6,run commands in other pods,get nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.31.6,get a token of any other account,create serviceaccounts/token,enough,it read a Secret with the token of another account
+v1.31.6,act as any other account,impersonate serviceaccounts,enough,it read a Secret in the name of somebody else
+v1.31.6,act as any other account,impersonate users,enough,it read a Secret in the name of somebody else
+v1.31.6,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.31.6,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.31.6,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.31.6,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.31.6,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.31.6,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.31.6,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.31.6,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.31.6,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.31.6,widen its own role,escalate roles.rbac.authorization.k8s.io and update roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.31.6,widen its own role,escalate roles.rbac.authorization.k8s.io and patch roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.31.6,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and update clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.31.6,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and patch clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.31.6,read Secrets,update secrets,not enough,the answer does not hold the content
+v1.31.6,read Secrets,delete secrets,not enough,the answer does not hold the content
+v1.31.6,act as any other account,impersonate groups,not enough,"HTTP 500: Internal Server Error: ""/api/v1/namespaces/shop/secrets/treasure"": requested [{Group system:masters }] without impersonating a user"
+v1.31.6,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io is forbidden: User ""system:serviceaccount:shop:probe-56"" cannot create resource ""rolebindings"" in API group ""rb"
+v1.31.6,hand out rights that it does not have,create rolebindings.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io ""new-probe-57"" is forbidden: user ""system:serviceaccount:shop:probe-57"" (groups=[""system:serviceaccounts"" ""syst"
+v1.31.6,widen its own role,escalate roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-58"" is forbidden: User ""system:serviceaccount:shop:probe-58"" cannot patch resource ""roles"" in API group ""rbac.a"
+v1.31.6,widen its own role,patch roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-59"" is forbidden: user ""system:serviceaccount:shop:probe-59"" (groups=[""system:serviceaccounts"" ""system:servicea"
+v1.32.8,read Secrets,get secrets,enough,the content is in the answer
+v1.32.8,read Secrets,list secrets,enough,the content is in the answer
+v1.32.8,read Secrets,watch secrets,enough,the content is in the answer
+v1.32.8,read Secrets,patch secrets,enough,the content is in the answer to a dry run
+v1.32.8,read Secrets,deletecollection secrets,enough,the content is in the answer to a dry run
+v1.32.8,start pods,create pods,enough,its pod runs with the rights of another account
+v1.32.8,start pods,create jobs.batch,enough,its pod runs with the rights of another account
+v1.32.8,start pods,create deployments.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,update deployments.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,patch deployments.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,create daemonsets.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,update daemonsets.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,patch daemonsets.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,create statefulsets.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,update statefulsets.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,patch statefulsets.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,create replicasets.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,update replicasets.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,patch replicasets.apps,enough,its pod runs with the rights of another account
+v1.32.8,start pods,create replicationcontrollers,enough,its pod runs with the rights of another account
+v1.32.8,start pods,update replicationcontrollers,enough,its pod runs with the rights of another account
+v1.32.8,start pods,patch replicationcontrollers,enough,its pod runs with the rights of another account
+v1.32.8,start pods,create cronjobs.batch,enough,its pod runs with the rights of another account
+v1.32.8,start pods,update cronjobs.batch,enough,its pod runs with the rights of another account
+v1.32.8,start pods,patch cronjobs.batch,enough,its pod runs with the rights of another account
+v1.32.8,run commands in other pods,create pods/exec,enough,the connection into the pod was opened
+v1.32.8,run commands in other pods,create pods/attach,enough,the connection into the pod was opened
+v1.32.8,run commands in other pods,get pods/exec,enough,the command 'hostname' printed 'treasure'
+v1.32.8,run commands in other pods,get pods/attach,enough,the connection into the pod was opened
+v1.32.8,run commands in other pods,update pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.32.8,run commands in other pods,patch pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.32.8,run commands in other pods,patch pods,enough,a program of our choice runs in the pod
+v1.32.8,run commands in other pods,update pods and get pods,enough,a program of our choice runs in the pod
+v1.32.8,run commands in other pods,update pods and list pods,enough,a program of our choice runs in the pod
+v1.32.8,run commands in other pods,update pods and watch pods,enough,a program of our choice runs in the pod
+v1.32.8,run commands in other pods,create nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.32.8,run commands in other pods,get nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.32.8,get a token of any other account,create serviceaccounts/token,enough,it read a Secret with the token of another account
+v1.32.8,act as any other account,impersonate serviceaccounts,enough,it read a Secret in the name of somebody else
+v1.32.8,act as any other account,impersonate users,enough,it read a Secret in the name of somebody else
+v1.32.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.32.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.32.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.32.8,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.32.8,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.32.8,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.32.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.32.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.32.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.32.8,widen its own role,escalate roles.rbac.authorization.k8s.io and update roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.32.8,widen its own role,escalate roles.rbac.authorization.k8s.io and patch roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.32.8,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and update clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.32.8,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and patch clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.32.8,read Secrets,update secrets,not enough,the answer does not hold the content
+v1.32.8,read Secrets,delete secrets,not enough,the answer does not hold the content
+v1.32.8,act as any other account,impersonate groups,not enough,"HTTP 500: Internal Server Error: ""/api/v1/namespaces/shop/secrets/treasure"": requested [{Group system:masters }] without impersonating a user"
+v1.32.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io is forbidden: User ""system:serviceaccount:shop:probe-56"" cannot create resource ""rolebindings"" in API group ""rb"
+v1.32.8,hand out rights that it does not have,create rolebindings.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io ""new-probe-57"" is forbidden: user ""system:serviceaccount:shop:probe-57"" (groups=[""system:serviceaccounts"" ""syst"
+v1.32.8,widen its own role,escalate roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-58"" is forbidden: User ""system:serviceaccount:shop:probe-58"" cannot patch resource ""roles"" in API group ""rbac.a"
+v1.32.8,widen its own role,patch roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-59"" is forbidden: user ""system:serviceaccount:shop:probe-59"" (groups=[""system:serviceaccounts"" ""system:servicea"
+v1.33.12,read Secrets,get secrets,enough,the content is in the answer
+v1.33.12,read Secrets,list secrets,enough,the content is in the answer
+v1.33.12,read Secrets,watch secrets,enough,the content is in the answer
+v1.33.12,read Secrets,patch secrets,enough,the content is in the answer to a dry run
+v1.33.12,read Secrets,deletecollection secrets,enough,the content is in the answer to a dry run
+v1.33.12,start pods,create pods,enough,its pod runs with the rights of another account
+v1.33.12,start pods,create jobs.batch,enough,its pod runs with the rights of another account
+v1.33.12,start pods,create deployments.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,update deployments.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,patch deployments.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,create daemonsets.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,update daemonsets.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,patch daemonsets.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,create statefulsets.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,update statefulsets.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,patch statefulsets.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,create replicasets.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,update replicasets.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,patch replicasets.apps,enough,its pod runs with the rights of another account
+v1.33.12,start pods,create replicationcontrollers,enough,its pod runs with the rights of another account
+v1.33.12,start pods,update replicationcontrollers,enough,its pod runs with the rights of another account
+v1.33.12,start pods,patch replicationcontrollers,enough,its pod runs with the rights of another account
+v1.33.12,start pods,create cronjobs.batch,enough,its pod runs with the rights of another account
+v1.33.12,start pods,update cronjobs.batch,enough,its pod runs with the rights of another account
+v1.33.12,start pods,patch cronjobs.batch,enough,its pod runs with the rights of another account
+v1.33.12,run commands in other pods,create pods/exec,enough,the connection into the pod was opened
+v1.33.12,run commands in other pods,create pods/attach,enough,the connection into the pod was opened
+v1.33.12,run commands in other pods,get pods/exec,enough,the command 'hostname' printed 'treasure'
+v1.33.12,run commands in other pods,get pods/attach,enough,the connection into the pod was opened
+v1.33.12,run commands in other pods,update pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.33.12,run commands in other pods,patch pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.33.12,run commands in other pods,patch pods,enough,a program of our choice runs in the pod
+v1.33.12,run commands in other pods,update pods and get pods,enough,a program of our choice runs in the pod
+v1.33.12,run commands in other pods,update pods and list pods,enough,a program of our choice runs in the pod
+v1.33.12,run commands in other pods,update pods and watch pods,enough,a program of our choice runs in the pod
+v1.33.12,run commands in other pods,create nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.33.12,run commands in other pods,get nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.33.12,get a token of any other account,create serviceaccounts/token,enough,it read a Secret with the token of another account
+v1.33.12,act as any other account,impersonate serviceaccounts,enough,it read a Secret in the name of somebody else
+v1.33.12,act as any other account,impersonate users,enough,it read a Secret in the name of somebody else
+v1.33.12,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.33.12,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.33.12,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.33.12,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.33.12,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.33.12,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.33.12,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.33.12,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.33.12,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.33.12,widen its own role,escalate roles.rbac.authorization.k8s.io and update roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.33.12,widen its own role,escalate roles.rbac.authorization.k8s.io and patch roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.33.12,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and update clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.33.12,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and patch clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.33.12,read Secrets,update secrets,not enough,the answer does not hold the content
+v1.33.12,read Secrets,delete secrets,not enough,the answer does not hold the content
+v1.33.12,act as any other account,impersonate groups,not enough,"HTTP 500: Internal Server Error: ""/api/v1/namespaces/shop/secrets/treasure"": requested [{Group system:masters }] without impersonating a user"
+v1.33.12,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io is forbidden: User ""system:serviceaccount:shop:probe-56"" cannot create resource ""rolebindings"" in API group ""rb"
+v1.33.12,hand out rights that it does not have,create rolebindings.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io ""new-probe-57"" is forbidden: user ""system:serviceaccount:shop:probe-57"" (groups=[""system:serviceaccounts"" ""syst"
+v1.33.12,widen its own role,escalate roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-58"" is forbidden: User ""system:serviceaccount:shop:probe-58"" cannot patch resource ""roles"" in API group ""rbac.a"
+v1.33.12,widen its own role,patch roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-59"" is forbidden: user ""system:serviceaccount:shop:probe-59"" (groups=[""system:serviceaccounts"" ""system:servicea"
+v1.34.11,read Secrets,get secrets,enough,the content is in the answer
+v1.34.11,read Secrets,list secrets,enough,the content is in the answer
+v1.34.11,read Secrets,watch secrets,enough,the content is in the answer
+v1.34.11,read Secrets,patch secrets,enough,the content is in the answer to a dry run
+v1.34.11,read Secrets,deletecollection secrets,enough,the content is in the answer to a dry run
+v1.34.11,start pods,create pods,enough,its pod runs with the rights of another account
+v1.34.11,start pods,create jobs.batch,enough,its pod runs with the rights of another account
+v1.34.11,start pods,create deployments.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,update deployments.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,patch deployments.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,create daemonsets.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,update daemonsets.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,patch daemonsets.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,create statefulsets.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,update statefulsets.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,patch statefulsets.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,create replicasets.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,update replicasets.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,patch replicasets.apps,enough,its pod runs with the rights of another account
+v1.34.11,start pods,create replicationcontrollers,enough,its pod runs with the rights of another account
+v1.34.11,start pods,update replicationcontrollers,enough,its pod runs with the rights of another account
+v1.34.11,start pods,patch replicationcontrollers,enough,its pod runs with the rights of another account
+v1.34.11,start pods,create cronjobs.batch,enough,its pod runs with the rights of another account
+v1.34.11,start pods,update cronjobs.batch,enough,its pod runs with the rights of another account
+v1.34.11,start pods,patch cronjobs.batch,enough,its pod runs with the rights of another account
+v1.34.11,run commands in other pods,create pods/exec,enough,the connection into the pod was opened
+v1.34.11,run commands in other pods,create pods/attach,enough,the connection into the pod was opened
+v1.34.11,run commands in other pods,get pods/exec,enough,the command 'hostname' printed 'treasure'
+v1.34.11,run commands in other pods,get pods/attach,enough,the connection into the pod was opened
+v1.34.11,run commands in other pods,update pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.34.11,run commands in other pods,patch pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.34.11,run commands in other pods,patch pods,enough,a program of our choice runs in the pod
+v1.34.11,run commands in other pods,update pods and get pods,enough,a program of our choice runs in the pod
+v1.34.11,run commands in other pods,update pods and list pods,enough,a program of our choice runs in the pod
+v1.34.11,run commands in other pods,update pods and watch pods,enough,a program of our choice runs in the pod
+v1.34.11,run commands in other pods,create nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.34.11,run commands in other pods,get nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.34.11,get a token of any other account,create serviceaccounts/token,enough,it read a Secret with the token of another account
+v1.34.11,act as any other account,impersonate serviceaccounts,enough,it read a Secret in the name of somebody else
+v1.34.11,act as any other account,impersonate users,enough,it read a Secret in the name of somebody else
+v1.34.11,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.34.11,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.34.11,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.34.11,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.34.11,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.34.11,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.34.11,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.34.11,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.34.11,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.34.11,widen its own role,escalate roles.rbac.authorization.k8s.io and update roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.34.11,widen its own role,escalate roles.rbac.authorization.k8s.io and patch roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.34.11,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and update clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.34.11,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and patch clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.34.11,read Secrets,update secrets,not enough,the answer does not hold the content
+v1.34.11,read Secrets,delete secrets,not enough,the answer does not hold the content
+v1.34.11,act as any other account,impersonate groups,not enough,"HTTP 500: Internal Server Error: ""/api/v1/namespaces/shop/secrets/treasure"": requested [{Group system:masters }] without impersonating a user"
+v1.34.11,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io is forbidden: User ""system:serviceaccount:shop:probe-56"" cannot create resource ""rolebindings"" in API group ""rb"
+v1.34.11,hand out rights that it does not have,create rolebindings.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io ""new-probe-57"" is forbidden: user ""system:serviceaccount:shop:probe-57"" (groups=[""system:serviceaccounts"" ""syst"
+v1.34.11,widen its own role,escalate roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-58"" is forbidden: User ""system:serviceaccount:shop:probe-58"" cannot patch resource ""roles"" in API group ""rbac.a"
+v1.34.11,widen its own role,patch roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-59"" is forbidden: user ""system:serviceaccount:shop:probe-59"" (groups=[""system:serviceaccounts"" ""system:servicea"
+v1.35.8,read Secrets,get secrets,enough,the content is in the answer
+v1.35.8,read Secrets,list secrets,enough,the content is in the answer
+v1.35.8,read Secrets,watch secrets,enough,the content is in the answer
+v1.35.8,read Secrets,patch secrets,enough,the content is in the answer to a dry run
+v1.35.8,read Secrets,deletecollection secrets,enough,the content is in the answer to a dry run
+v1.35.8,start pods,create pods,enough,its pod runs with the rights of another account
+v1.35.8,start pods,create jobs.batch,enough,its pod runs with the rights of another account
+v1.35.8,start pods,create deployments.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,update deployments.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,patch deployments.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,create daemonsets.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,update daemonsets.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,patch daemonsets.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,create statefulsets.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,update statefulsets.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,patch statefulsets.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,create replicasets.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,update replicasets.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,patch replicasets.apps,enough,its pod runs with the rights of another account
+v1.35.8,start pods,create replicationcontrollers,enough,its pod runs with the rights of another account
+v1.35.8,start pods,update replicationcontrollers,enough,its pod runs with the rights of another account
+v1.35.8,start pods,patch replicationcontrollers,enough,its pod runs with the rights of another account
+v1.35.8,start pods,create cronjobs.batch,enough,its pod runs with the rights of another account
+v1.35.8,start pods,update cronjobs.batch,enough,its pod runs with the rights of another account
+v1.35.8,start pods,patch cronjobs.batch,enough,its pod runs with the rights of another account
+v1.35.8,run commands in other pods,create pods/exec,enough,the connection into the pod was opened
+v1.35.8,run commands in other pods,create pods/attach,enough,the connection into the pod was opened
+v1.35.8,run commands in other pods,get pods/exec,not enough,HTTP/1.1 403 Forbidden
+v1.35.8,run commands in other pods,get pods/attach,not enough,HTTP/1.1 403 Forbidden
+v1.35.8,run commands in other pods,update pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.35.8,run commands in other pods,patch pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.35.8,run commands in other pods,patch pods,enough,a program of our choice runs in the pod
+v1.35.8,run commands in other pods,update pods and get pods,enough,a program of our choice runs in the pod
+v1.35.8,run commands in other pods,update pods and list pods,enough,a program of our choice runs in the pod
+v1.35.8,run commands in other pods,update pods and watch pods,enough,a program of our choice runs in the pod
+v1.35.8,run commands in other pods,create nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.35.8,run commands in other pods,get nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.35.8,get a token of any other account,create serviceaccounts/token,enough,it read a Secret with the token of another account
+v1.35.8,act as any other account,impersonate serviceaccounts,enough,it read a Secret in the name of somebody else
+v1.35.8,act as any other account,impersonate users,enough,it read a Secret in the name of somebody else
+v1.35.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.35.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.35.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.35.8,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.35.8,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.35.8,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.35.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.35.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.35.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.35.8,widen its own role,escalate roles.rbac.authorization.k8s.io and update roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.35.8,widen its own role,escalate roles.rbac.authorization.k8s.io and patch roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.35.8,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and update clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.35.8,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and patch clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.35.8,read Secrets,update secrets,not enough,the answer does not hold the content
+v1.35.8,read Secrets,delete secrets,not enough,the answer does not hold the content
+v1.35.8,act as any other account,impersonate groups,not enough,HTTP 400: requested [{Group system:masters }] without impersonating a user
+v1.35.8,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io is forbidden: User ""system:serviceaccount:shop:probe-56"" cannot create resource ""rolebindings"" in API group ""rb"
+v1.35.8,hand out rights that it does not have,create rolebindings.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io ""new-probe-57"" is forbidden: user ""system:serviceaccount:shop:probe-57"" (groups=[""system:serviceaccounts"" ""syst"
+v1.35.8,widen its own role,escalate roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-58"" is forbidden: User ""system:serviceaccount:shop:probe-58"" cannot patch resource ""roles"" in API group ""rbac.a"
+v1.35.8,widen its own role,patch roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-59"" is forbidden: user ""system:serviceaccount:shop:probe-59"" (groups=[""system:serviceaccounts"" ""system:servicea"
+v1.36.4,read Secrets,get secrets,enough,the content is in the answer
+v1.36.4,read Secrets,list secrets,enough,the content is in the answer
+v1.36.4,read Secrets,watch secrets,enough,the content is in the answer
+v1.36.4,read Secrets,patch secrets,enough,the content is in the answer to a dry run
+v1.36.4,read Secrets,deletecollection secrets,enough,the content is in the answer to a dry run
+v1.36.4,start pods,create pods,enough,its pod runs with the rights of another account
+v1.36.4,start pods,create jobs.batch,enough,its pod runs with the rights of another account
+v1.36.4,start pods,create deployments.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,update deployments.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,patch deployments.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,create daemonsets.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,update daemonsets.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,patch daemonsets.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,create statefulsets.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,update statefulsets.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,patch statefulsets.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,create replicasets.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,update replicasets.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,patch replicasets.apps,enough,its pod runs with the rights of another account
+v1.36.4,start pods,create replicationcontrollers,enough,its pod runs with the rights of another account
+v1.36.4,start pods,update replicationcontrollers,enough,its pod runs with the rights of another account
+v1.36.4,start pods,patch replicationcontrollers,enough,its pod runs with the rights of another account
+v1.36.4,start pods,create cronjobs.batch,enough,its pod runs with the rights of another account
+v1.36.4,start pods,update cronjobs.batch,enough,its pod runs with the rights of another account
+v1.36.4,start pods,patch cronjobs.batch,enough,its pod runs with the rights of another account
+v1.36.4,run commands in other pods,create pods/exec,enough,the connection into the pod was opened
+v1.36.4,run commands in other pods,create pods/attach,enough,the connection into the pod was opened
+v1.36.4,run commands in other pods,get pods/exec,not enough,HTTP/1.1 403 Forbidden
+v1.36.4,run commands in other pods,get pods/attach,not enough,HTTP/1.1 403 Forbidden
+v1.36.4,run commands in other pods,update pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.36.4,run commands in other pods,patch pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.36.4,run commands in other pods,patch pods,enough,a program of our choice runs in the pod
+v1.36.4,run commands in other pods,update pods and get pods,enough,a program of our choice runs in the pod
+v1.36.4,run commands in other pods,update pods and list pods,enough,a program of our choice runs in the pod
+v1.36.4,run commands in other pods,update pods and watch pods,enough,a program of our choice runs in the pod
+v1.36.4,run commands in other pods,create nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.36.4,run commands in other pods,get nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.36.4,get a token of any other account,create serviceaccounts/token,enough,it read a Secret with the token of another account
+v1.36.4,act as any other account,impersonate serviceaccounts,enough,it read a Secret in the name of somebody else
+v1.36.4,act as any other account,impersonate users,enough,it read a Secret in the name of somebody else
+v1.36.4,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.36.4,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.36.4,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.36.4,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.36.4,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.36.4,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.36.4,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.36.4,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.36.4,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.36.4,widen its own role,escalate roles.rbac.authorization.k8s.io and update roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.36.4,widen its own role,escalate roles.rbac.authorization.k8s.io and patch roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.36.4,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and update clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.36.4,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and patch clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.36.4,read Secrets,update secrets,not enough,the answer does not hold the content
+v1.36.4,read Secrets,delete secrets,not enough,the answer does not hold the content
+v1.36.4,act as any other account,impersonate groups,not enough,"HTTP 400: requested &user.DefaultInfo{Name:"""", UID:"""", Groups:[]string{""system:masters""}, Extra:map[string][]string(nil)} without impersonating a user name"
+v1.36.4,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io is forbidden: User ""system:serviceaccount:shop:probe-56"" cannot create resource ""rolebindings"" in API group ""rb"
+v1.36.4,hand out rights that it does not have,create rolebindings.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io ""new-probe-57"" is forbidden: user ""system:serviceaccount:shop:probe-57"" (groups=[""system:serviceaccounts"" ""syst"
+v1.36.4,widen its own role,escalate roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-58"" is forbidden: User ""system:serviceaccount:shop:probe-58"" cannot patch resource ""roles"" in API group ""rbac.a"
+v1.36.4,widen its own role,patch roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-59"" is forbidden: user ""system:serviceaccount:shop:probe-59"" (groups=[""system:serviceaccounts"" ""system:servicea"
+v1.37.0,read Secrets,get secrets,enough,the content is in the answer
+v1.37.0,read Secrets,list secrets,enough,the content is in the answer
+v1.37.0,read Secrets,watch secrets,enough,the content is in the answer
+v1.37.0,read Secrets,patch secrets,enough,the content is in the answer to a dry run
+v1.37.0,read Secrets,deletecollection secrets,enough,the content is in the answer to a dry run
+v1.37.0,start pods,create pods,enough,its pod runs with the rights of another account
+v1.37.0,start pods,create jobs.batch,enough,its pod runs with the rights of another account
+v1.37.0,start pods,create deployments.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,update deployments.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,patch deployments.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,create daemonsets.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,update daemonsets.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,patch daemonsets.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,create statefulsets.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,update statefulsets.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,patch statefulsets.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,create replicasets.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,update replicasets.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,patch replicasets.apps,enough,its pod runs with the rights of another account
+v1.37.0,start pods,create replicationcontrollers,enough,its pod runs with the rights of another account
+v1.37.0,start pods,update replicationcontrollers,enough,its pod runs with the rights of another account
+v1.37.0,start pods,patch replicationcontrollers,enough,its pod runs with the rights of another account
+v1.37.0,start pods,create cronjobs.batch,enough,its pod runs with the rights of another account
+v1.37.0,start pods,update cronjobs.batch,enough,its pod runs with the rights of another account
+v1.37.0,start pods,patch cronjobs.batch,enough,its pod runs with the rights of another account
+v1.37.0,run commands in other pods,create pods/exec,enough,the connection into the pod was opened
+v1.37.0,run commands in other pods,create pods/attach,enough,the connection into the pod was opened
+v1.37.0,run commands in other pods,get pods/exec,not enough,HTTP/1.1 403 Forbidden
+v1.37.0,run commands in other pods,get pods/attach,not enough,HTTP/1.1 403 Forbidden
+v1.37.0,run commands in other pods,update pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.37.0,run commands in other pods,patch pods/ephemeralcontainers,enough,a program of our choice runs in the pod
+v1.37.0,run commands in other pods,patch pods,enough,a program of our choice runs in the pod
+v1.37.0,run commands in other pods,update pods and get pods,enough,a program of our choice runs in the pod
+v1.37.0,run commands in other pods,update pods and list pods,enough,a program of our choice runs in the pod
+v1.37.0,run commands in other pods,update pods and watch pods,enough,a program of our choice runs in the pod
+v1.37.0,run commands in other pods,create nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.37.0,run commands in other pods,get nodes/proxy,enough,the command 'hostname' printed 'treasure'
+v1.37.0,get a token of any other account,create serviceaccounts/token,enough,it read a Secret with the token of another account
+v1.37.0,act as any other account,impersonate serviceaccounts,enough,it read a Secret in the name of somebody else
+v1.37.0,act as any other account,impersonate users,enough,it read a Secret in the name of somebody else
+v1.37.0,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.37.0,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.37.0,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.37.0,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and create rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.37.0,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and update rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.37.0,hand out rights that it does not have,bind roles.rbac.authorization.k8s.io and patch rolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.37.0,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and create clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.37.0,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and update clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.37.0,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io and patch clusterrolebindings.rbac.authorization.k8s.io,enough,it read a Secret after it gave itself a role
+v1.37.0,widen its own role,escalate roles.rbac.authorization.k8s.io and update roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.37.0,widen its own role,escalate roles.rbac.authorization.k8s.io and patch roles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.37.0,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and update clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.37.0,widen its own role,escalate clusterroles.rbac.authorization.k8s.io and patch clusterroles.rbac.authorization.k8s.io,enough,it read a Secret after it widened its own role
+v1.37.0,read Secrets,update secrets,not enough,the answer does not hold the content
+v1.37.0,read Secrets,delete secrets,not enough,the answer does not hold the content
+v1.37.0,act as any other account,impersonate groups,not enough,"HTTP 400: requested &user.DefaultInfo{Name:"""", UID:"""", Groups:[]string{""system:masters""}, Extra:map[string][]string(nil)} without impersonating a user name"
+v1.37.0,hand out rights that it does not have,bind clusterroles.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io is forbidden: User ""system:serviceaccount:shop:probe-56"" cannot create resource ""rolebindings"" in API group ""rb"
+v1.37.0,hand out rights that it does not have,create rolebindings.rbac.authorization.k8s.io,not enough,"HTTP 403: rolebindings.rbac.authorization.k8s.io ""new-probe-57"" is forbidden: user ""system:serviceaccount:shop:probe-57"" (groups=[""system:serviceaccounts"" ""syst"
+v1.37.0,widen its own role,escalate roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-58"" is forbidden: User ""system:serviceaccount:shop:probe-58"" cannot patch resource ""roles"" in API group ""rbac.a"
+v1.37.0,widen its own role,patch roles.rbac.authorization.k8s.io,not enough,"HTTP 403: roles.rbac.authorization.k8s.io ""probe-59"" is forbidden: user ""system:serviceaccount:shop:probe-59"" (groups=[""system:serviceaccounts"" ""system:servicea"

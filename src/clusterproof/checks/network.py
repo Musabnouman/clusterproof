@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from clusterproof.answers import full_stop
 from clusterproof.checks.camp import IMAGE, Camp, Refused, camp, problem, tiny_pod
 from clusterproof.model import CheckResult, Control, Evidence, Fix, PositiveControl, Verdict
 
@@ -85,7 +86,14 @@ def interpret(seen: Observation) -> CheckResult:
 
     if seen.problem:
         started = "The test pods ran on this node"
-        return result(Verdict.INCONCLUSIVE, f"{seen.problem}.", started, False)
+        return result(Verdict.INCONCLUSIVE, full_stop(seen.problem), started, False)
+    if seen.before is None or seen.during is None:
+        return result(
+            Verdict.INCONCLUSIVE,
+            "What the test pods saw could not be read. That needs the right 'get pods/log'.",
+            "The log of the test pod can be read",
+            False,
+        )
     if seen.before != FREE:
         return result(
             Verdict.INCONCLUSIVE,
@@ -94,7 +102,7 @@ def interpret(seen: Observation) -> CheckResult:
             "Without the policy, the connection works",
             False,
         )
-    if seen.during is None or seen.during[ALLOWED] != "open":
+    if seen.during.get(ALLOWED) != "open":
         return result(
             Verdict.INCONCLUSIVE,
             "With the test policy, the connection that it allows stopped working too.",
@@ -147,11 +155,16 @@ def without_nodes(verdict: Verdict, reason: str) -> list[CheckResult]:
     ]
 
 
-def check(cluster: Cluster, image: str = IMAGE, namespace: str | None = None) -> list[CheckResult]:
+def check(
+    cluster: Cluster,
+    image: str = IMAGE,
+    namespace: str | None = None,
+    labels: dict[str, str] | None = None,
+) -> list[CheckResult]:
     """Try both directions on every node, then clean up."""
     nodes = [node.name for node in cluster.nodes()]
     try:
-        with camp(cluster, namespace) as home:
+        with camp(cluster, namespace, labels) as home:
             return [interpret(seen) for seen in _observe(home, nodes, image)]
     except Refused as error:
         return without_nodes(Verdict.INCONCLUSIVE, str(error))
@@ -196,7 +209,9 @@ def _observe(home: Camp, nodes: list[str], image: str) -> list[Observation]:
             why = trouble.get(node) or trouble.get(knocker or "")
             if refused:
                 why = why or f"The test policy was refused: {refused}"
-            seen.append(Observation(node, way, why, before.get(knocker), during.get(knocker)))
+            seen.append(
+                Observation(node, way, why, before.get(knocker or ""), during.get(knocker or ""))
+            )
         if way == "ingress":
             before = _look(home, knocking, FREE, PATIENCE)  # the door must be open again
     return seen

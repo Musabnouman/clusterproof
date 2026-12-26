@@ -6,7 +6,6 @@ import pytest
 import typer.main
 import yaml
 
-from clusterproof import __version__
 from clusterproof.cli import app
 
 ROOT = Path(__file__).parents[1]
@@ -84,9 +83,8 @@ def test_a_missing_report_or_webhook_does_not_keep_the_pod_from_starting(pod: di
     assert pod["containers"][0]["env"][0]["valueFrom"]["secretKeyRef"]["optional"] is True
 
 
-def test_the_image_is_the_one_of_this_version(pod: dict) -> None:
-    version = __version__.partition(".dev")[0]
-    assert pod["containers"][0]["image"] == f"ghcr.io/musabnouman/clusterproof:{version}"
+def test_the_image_is_ours(pod: dict) -> None:  # the version: test_docs.py
+    assert pod["containers"][0]["image"].startswith("ghcr.io/musabnouman/clusterproof:")
 
 
 def test_the_alert_watches_both_jobs() -> None:

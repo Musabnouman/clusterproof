@@ -58,6 +58,7 @@ For maintainers:
 1. Set the version in `src/clusterproof/__init__.py`, and say what is new in [CHANGELOG.md](CHANGELOG.md). Name the new version in the documentation and in `deploy/schedule.yaml` too; a test finds the places you forgot.
 2. Merge that, and wait until the lab tests have passed on `main`.
 3. Push a tag: `git tag v0.1.0`, then `git push origin v0.1.0`. [release.yml](.github/workflows/release.yml) builds, tries, signs and publishes everything.
+4. Set the next version with `.dev0` at the end, such as `0.2.0.dev0`. So a bug report from the newest code is not mistaken for one about the release.
 
 ## Good to know
 

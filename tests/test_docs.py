@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from typer.main import get_command
 
+from clusterproof import __version__
 from clusterproof.checks import access, admission, delivery, detection, network
 from clusterproof.cli import app
 from clusterproof.model import Report, Verdict
@@ -47,7 +48,12 @@ def test_the_docs_name_the_newest_release() -> None:
         named = re.findall(r"clusterproof(?:@v|:)(\d+\.\d+\.\d+)", text)
         assert {*named} <= {newest}, page.name
     assert f"clusterproof@v{newest}" in read("README.md")
+    assert f"clusterproof@v{newest}" in read("docs/github-action.md")
     assert read("deploy/schedule.yaml").count(f"clusterproof:{newest}") == 2
+    # The code is that release, or already on the way to a later one. Then its version says so.
+    numbers, _, unreleased = __version__.partition(".dev")
+    as_numbers = [tuple(map(int, version.split("."))) for version in (numbers, newest)]
+    assert as_numbers[0] > as_numbers[1] if unreleased else numbers == newest
 
 
 def test_every_option_is_documented_and_every_documented_option_exists() -> None:

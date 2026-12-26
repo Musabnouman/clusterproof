@@ -6,7 +6,6 @@ from pathlib import Path
 import typer.main
 import yaml
 
-from clusterproof import __version__
 from clusterproof.cli import app
 
 ROOT = Path(__file__).parents[1]
@@ -38,11 +37,11 @@ def test_the_options_it_uses_exist() -> None:
     assert used <= exists
 
 
-def test_the_example_is_valid_and_names_this_version() -> None:
+def test_the_example_is_valid() -> None:
     example = yaml.safe_load(re.search(r"```yaml\n(.*?)```", GUIDE, re.S)[1])
     [job] = example["jobs"].values()
     ours = job["steps"][-1]
-    assert ours["uses"] == f"Musabnouman/clusterproof@v{__version__.partition('.dev')[0]}"
+    assert ours["uses"].startswith("Musabnouman/clusterproof@v")  # which one: test_docs.py
     assert ours["with"].keys() <= ACTION["inputs"].keys()
 
 

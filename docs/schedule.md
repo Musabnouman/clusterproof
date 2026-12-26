@@ -13,7 +13,7 @@ Change the times in the file as you like. A run fails if anything is worse than 
 
 ## Set it up
 
-**1. Create the limited account.** ClusterProof does not run as an admin. The second file is for Falco: leave it out if you do not use Falco, and if Falco is not in the namespace `falco`, change that in the file first.
+**1. Create the limited account.** ClusterProof does not run as an admin. The second file is for Falco. If Falco is not in the namespace `falco`, change that in the file first. If you do not use Falco at all, leave the file out. The daily run then says *inconclusive* about Falco, because it may not even look for it, and that is fine.
 
 ```shell
 kubectl apply -f deploy/limited-account.yaml -f deploy/limited-account-falco.yaml

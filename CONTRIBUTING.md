@@ -57,8 +57,8 @@ For maintainers:
 
 1. Set the version in `src/clusterproof/__init__.py`, and say what is new in [CHANGELOG.md](CHANGELOG.md). Name the new version in the documentation and in `deploy/schedule.yaml` too; a test finds the places you forgot.
 2. Try it on other clusters and versions of Kubernetes: `gh workflow run other-clusters.yml --ref YOUR_BRANCH`. This takes about ten minutes.
-3. Merge, and wait until the lab tests have passed on `main`.
-4. Push a tag: `git tag v1.2.3`, then `git push origin v1.2.3`. [release.yml](.github/workflows/release.yml) builds, tries and signs everything, publishes the image, and prepares the release page as a draft.
+3. Open a pull request, and wait until CI and the lab tests have passed. If one test fails, find out why before you start it again: the last hour before 0.2.0 found a real bug that way.
+4. Merge and tag in one step, so that the documentation never names a version that nobody can install yet: `git tag v1.2.3 YOUR_BRANCH`, then `git push --atomic origin YOUR_BRANCH:main v1.2.3`. [release.yml](.github/workflows/release.yml) builds, tries and signs everything, publishes the image, and prepares the release page as a draft.
 5. Open the draft on GitHub and read it once more. Tick *Publish this Action to the GitHub Marketplace*, and press *Publish release*. GitHub offers the Marketplace only on that page.
 6. Set the next version with `.dev0` at the end, such as `1.3.0.dev0`. So a bug report from the newest code is not mistaken for one about the release.
 

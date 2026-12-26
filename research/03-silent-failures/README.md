@@ -92,6 +92,8 @@ One trial run came before the real one, and it found mistakes. The predictions s
 
 *42 fresh clusters on GitHub's machines, 2026-12-24: [the run](https://github.com/Musabnouman/clusterproof/actions/runs/51597965704). Raw data: [results.csv](results.csv) and [every new problem](new-problems.txt). To repeat it, start [the workflow](../../.github/workflows/benchmark.yml) in a copy of this repository; it takes about 45 minutes.*
 
+*Repeated twice for ClusterProof 0.2.0, once for each break. [The first time](https://github.com/Musabnouman/clusterproof/actions/runs/51969198208), all 84 answers in the table stayed the same. [The second time](https://github.com/Musabnouman/clusterproof/actions/runs/51974930367), 82 did: Kubescape noticed `falco-output-stuck` and `kyverno-only-audits`, but only by accident. Its new problem was a missing signature on the image of etcd, which nobody had touched. To find signatures it asks the registry, and it [takes an error for a "no"](https://github.com/kubescape/kubescape/blob/343cf6ad466cadaa1b004f7327feb90c3107c7ee/core/pkg/opaprocessor/cosign_has_signature.go#L24-L27). That night its answer changed on 8 of the 14 machines, mostly while all was well.*
+
 Did the tool notice the break? All three runs agreed in every case. **Bold** means: not what we had predicted.
 
 | Break | Kubernetes | kube-bench | Trivy | Kubescape | Kimera | ClusterProof |

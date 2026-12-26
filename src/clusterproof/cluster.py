@@ -12,7 +12,6 @@ requests here do not need it.
 import json
 import os
 import re
-import threading
 import time
 from ipaddress import ip_address
 from pathlib import Path
@@ -114,7 +113,7 @@ class Cluster:
         self.left_behind: set[str] = set()  # what we created and could not remove again
         self._api = api
         self._reached = False
-        self._stopped = threading.Event()
+        self._stopped = False
 
     @classmethod
     def connect(cls, kubeconfig: Path | None = None, context: str | None = None) -> "Cluster":
@@ -124,8 +123,19 @@ class Cluster:
         return cls(ApiClient(settings), name)
 
     def stop(self) -> None:
-        """Let no thread ask anything more. Only removing what we created is still possible."""
-        self._stopped.set()
+        """Let no thread ask anything more. Only removing what we created is still possible.
+
+        A signal calls this in the middle of anything, even in the middle of itself. So it only sets
+        a plain value. With a lock, such as the one inside threading.Event, the program could end up
+        waiting for itself forever.
+        """
+        self._stopped = True
+
+    def _rest(self, seconds: float) -> None:
+        """Wait before asking again, but not after a stop."""
+        until = time.monotonic() + seconds
+        while not self._stopped and time.monotonic() < until:
+            time.sleep(0.1)
 
     def _why(self, error: Exception) -> str:
         """Why there is no answer, in words that help to find the mistake."""
@@ -164,7 +174,7 @@ class Cluster:
             method, path, query_params=list(query), body=body, auth_settings=["BearerToken"]
         )
         for pause in (*PAUSES, None) if repeat else (None,):
-            if self._stopped.is_set() and method != "DELETE":
+            if self._stopped and method != "DELETE":
                 raise Stopped
             try:
                 response = self._api.call_api(*request, _request_timeout=(CONNECT, ANSWER))
@@ -181,7 +191,7 @@ class Cluster:
             if method == "DELETE":
                 time.sleep(pause)  # also after a stop: cleaning up gets the full patience
             else:
-                self._stopped.wait(pause)
+                self._rest(pause)
         raise AssertionError("the last try always returns or raises")
 
     def _request(

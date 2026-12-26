@@ -35,6 +35,17 @@ def no_pauses(monkeypatch) -> None:
     monkeypatch.setattr(connection, "PAUSES", (0, 0, 0))
 
 
+@pytest.fixture(autouse=True)
+def signals_as_before():
+    """A run that was stopped ignores signals until its program has ended. This program goes on."""
+    names = ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK")  # not every system knows all of them
+    numbers = [getattr(signal, name) for name in names if hasattr(signal, name)]
+    before = {number: signal.getsignal(number) for number in numbers}
+    yield
+    for number, handler in before.items():
+        signal.signal(number, handler)
+
+
 @pytest.fixture
 def connect(tmp_path):
     """Connects to a pretend cluster; closes it after the test."""
@@ -213,6 +224,28 @@ def test_after_a_stop_things_can_only_be_removed(connect) -> None:
     assert namespaces_of(world) == set()
 
 
+def test_a_signal_may_arrive_at_any_line_even_of_a_stop(connect) -> None:
+    # It once could not: threading.Event has a lock inside, and the second Ctrl+C waited forever for
+    # the first one, which could not go on before the second had ended.
+    cluster = connect(World())
+
+    def one_more_signal(frame, event, _):
+        sys.settrace(None)
+        cluster.stop()
+        sys.settrace(one_more_signal)
+        return one_more_signal
+
+    def stop_with_signals_everywhere() -> None:
+        sys.settrace(one_more_signal)
+        cluster.stop()
+        sys.settrace(None)
+
+    stopping = threading.Thread(target=stop_with_signals_everywhere, daemon=True)
+    stopping.start()
+    stopping.join(timeout=5)
+    assert not stopping.is_alive()
+
+
 def test_the_run_names_what_it_could_not_remove(tmp_path, monkeypatch) -> None:
     for limit in ("detection.RUN_LIMIT", "detection.UNREADABLE", "network.START_LIMIT"):
         monkeypatch.setattr(f"clusterproof.checks.{limit}", 0)
@@ -239,23 +272,29 @@ def test_a_stopped_run_cleans_up_in_all_threads(number: int, tmp_path) -> None:
     with serve(world) as address:
         file = str(kubeconfig(tmp_path, address))
         threading.Thread(target=press, daemon=True).start()
-        before, begun = signal.getsignal(number), time.monotonic()
+        begun = time.monotonic()
         result = CliRunner().invoke(app, ["check", "--canaries", "--kubeconfig", file])
     assert result.exit_code == 128 + number, result.output
     assert "Stopped before the end" in result.output
     assert len([line for line in world.asked if line == "POST /api/v1/namespaces"]) == 2
     assert world.made == {} or namespaces_of(world) == set()
     assert time.monotonic() - begun < 20
-    assert signal.getsignal(number) is before
+    assert signal.getsignal(number) is signal.SIG_IGN  # nothing may cut off its last words
+
+
+def test_a_run_that_ends_by_itself_gives_the_signals_back(tmp_path) -> None:
+    before = signal.getsignal(signal.SIGINT)
+    assert verdicts(World(), tmp_path)
+    assert signal.getsignal(signal.SIGINT) is before
 
 
 def test_impatience_does_not_leave_anything_behind(tmp_path) -> None:
     if os.name == "nt":  # there, only Ctrl+Break can be sent to a single program
-        presses, own = [signal.CTRL_BREAK_EVENT] * 3, subprocess.CREATE_NEW_PROCESS_GROUP
-        expected = signal.SIGBREAK
+        presses, own = [signal.CTRL_BREAK_EVENT], subprocess.CREATE_NEW_PROCESS_GROUP
+        codes = {128 + signal.SIGBREAK}
     else:
         presses, own = [signal.SIGINT, signal.SIGINT, signal.SIGTERM, signal.SIGHUP], 0
-        expected = signal.SIGINT
+        codes = {128 + press for press in presses}  # it names the one that it noticed first
     world = World()
     with serve(world) as address:
         command = [sys.executable, "-m", "clusterproof", "check", "--canaries"]
@@ -267,12 +306,18 @@ def test_impatience_does_not_leave_anything_behind(tmp_path) -> None:
         )
         while len(namespaces_of(world)) < 2 and process.poll() is None:
             time.sleep(0.05)
-        for press in presses:
+        patience = time.monotonic() + 30
+        for press in itertools.cycle(presses):
+            if process.poll() is not None:  # only now has the program really ended
+                break
+            if time.monotonic() > patience:
+                process.kill()
             process.send_signal(press)
-            time.sleep(0.05)
+            time.sleep(0.005)
         errors = process.communicate(timeout=30)[1].decode()
-    assert process.returncode == 128 + expected, errors
+    assert process.returncode in codes, errors
     assert "Traceback" not in errors
+    assert errors.count("Stopping.") == errors.count("Stopped before the end") == 1
     assert namespaces_of(world) == set()
 
 
@@ -289,6 +334,21 @@ def test_a_reader_that_leaves_early_does_not_cost_the_report(tmp_path) -> None:
         process.stdout.close()
         assert process.wait(timeout=60) == 0
     assert Report.model_validate_json(out.read_text(encoding="utf-8")).results
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a Unix shell")
+def test_a_stop_without_any_outputs_cleans_up_too(tmp_path) -> None:
+    world = World()
+    with serve(world) as address:
+        command = [sys.executable, "-m", "clusterproof", "check", "--canaries"]
+        command += ["--kubeconfig", str(kubeconfig(tmp_path, address))]
+        closed = ["sh", "-c", 'exec "$0" "$@" >&- 2>&-', *command]
+        process = subprocess.Popen(closed)  # noqa: S603
+        while not namespaces_of(world) and process.poll() is None:
+            time.sleep(0.05)
+        process.send_signal(signal.SIGTERM)
+        assert process.wait(timeout=30) == 128 + signal.SIGTERM
+    assert namespaces_of(world) == set()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="needs a Unix shell")

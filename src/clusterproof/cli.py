@@ -8,7 +8,7 @@ import signal
 import sys
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from difflib import get_close_matches
 from itertools import chain
@@ -283,10 +283,15 @@ def _tidy_stop(cluster: "Cluster", webhook: str | None) -> Iterator[None]:
     received: list[int] = []
 
     def stop(number: int, _) -> None:
+        # This may interrupt any line of the program, also one in here. So it must not need a lock,
+        # and it writes directly: Python's own streams refuse to be used while they are in use.
+        first = not received
         received.append(number)
         cluster.stop()
-        if len(received) == 1:
-            _say("Stopping. Whatever was created is removed first.")
+        if first and sys.stderr:  # there is none after 2>&-
+            note = f"Stopping. Whatever was created is removed first.{os.linesep}"
+            with suppress(OSError):
+                os.write(sys.stderr.fileno(), note.encode())
 
     every = ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK")  # not every system knows all of them
     numbers = [getattr(signal, name) for name in every if hasattr(signal, name)]
@@ -297,8 +302,10 @@ def _tidy_stop(cluster: "Cluster", webhook: str | None) -> Iterator[None]:
     except Stopped:
         pass
     finally:
+        # After a stop, the program ends within moments. One more Ctrl+C could only cut off its last
+        # words and its exit code, so from here on it is ignored.
         for number, handler in before.items():
-            signal.signal(number, handler)
+            signal.signal(number, signal.SIG_IGN if received else handler)
     if received:
         _say("Stopped before the end, so there is no report.")
         _name_leftovers(cluster)
